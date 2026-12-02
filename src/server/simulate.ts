@@ -8,7 +8,17 @@ import type { WireEvent } from '../../hook/sanitize.mjs';
 import { mulberry32 } from '../core/seed.ts';
 
 export type SimProfile = 'normal' | 'carga';
-export type SimulatorOptions = { emit: (ev: WireEvent) => void; profile?: SimProfile; seed?: number };
+export type SimulatorOptions = {
+  emit: (ev: WireEvent) => void;
+  profile?: SimProfile;
+  seed?: number;
+  /**
+   * Prefixo único por execução nos ids (uid, sessão, agente, tool_use). Sem ele, uma
+   * segunda execução sobre o mesmo simulate.db repetiria os uids e tudo viraria duplicata.
+   * Padrão: relógio em base 36. Testes passam um valor fixo.
+   */
+  runId?: string;
+};
 export type Simulator = { start(intervalMs?: number): void; stop(): void; step(now: number): number };
 
 type Kind = { name: string; inputModel?: string; resolvedModel?: string };
@@ -108,6 +118,7 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
   const P = PARAMS[profile];
   const seed = (opts.seed ?? 1) >>> 0;
   const rng = mulberry32(seed);
+  const run = (opts.runId ?? Date.now().toString(36)).replace(/[^A-Za-z0-9]/g, '').slice(0, 12) || 'r';
   const heap = new Heap();
   let seq = 0;
   let uidN = 0;
@@ -133,7 +144,7 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
   };
   const emit = (ts: number, kind: WireEvent['kind'], s: Session, extra: Partial<WireEvent> = {}): void => {
     emitted++;
-    opts.emit({ v: 1, uid: `sim-${seed}-${uidN++}`, ts: Math.round(ts), kind, session: s.id, project: s.project, ...extra });
+    opts.emit({ v: 1, uid: `sim-${seed}-${run}-${uidN++}`, ts: Math.round(ts), kind, session: s.id, project: s.project, ...extra });
   };
 
   const toolFields = (tool: string): Partial<WireEvent> => {
@@ -144,7 +155,7 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
 
   /** Uma chamada de ferramenta (start → end/error). Devolve o instante em que termina. */
   function toolCall(ts: number, s: Session, tool: string, who: Partial<WireEvent>, failChance: number): number {
-    const toolUseId = `toolu_sim${seed}_${idN++}`;
+    const toolUseId = `toolu_sim${seed}${run}_${idN++}`;
     const dur = range(P.toolDur);
     const fields = toolFields(tool);
     const failed = rng() < failChance;
@@ -159,8 +170,8 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
 
   function spawnTask(ts: number, s: Session, kind: Kind): void {
     const n = idN++;
-    const toolUseId = `toolu_sim${seed}_${n}`;
-    const agentId = `sim-${seed}-a${n}`;
+    const toolUseId = `toolu_sim${seed}${run}_${n}`;
+    const agentId = `sim-${seed}-${run}-a${n}`;
     const total = int(P.toolsMin, P.toolsMax);
     const willFail = rng() < 0.05;
     const description = `sim: ${pick(TASK_VERBS)} modulo ${int(1, 40)}`;
@@ -251,7 +262,7 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
 
   function startSession(ts: number, index: number): void {
     const s: Session = {
-      id: `sim-sess-${seed}-${sessionN++}`,
+      id: `sim-sess-${seed}-${run}-${sessionN++}`,
       project: PROJECTS[int(0, PROJECTS.length - 1)]!,
       active: 0,
       closing: false,

@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot, TaskView } from '../src/shared/protocol.ts';
+import { currentAction, describeEvent, formatAgo, formatClock, formatDuration, modelLabel } from '../src/web/hud/format.ts';
+import { DEFAULT_PREFS, loadPrefs, parsePrefs, savePrefs } from '../src/web/hud/prefs.ts';
+import { agentRows, feedRows, historyRows, openSessions, projectOptions, sessionRows } from '../src/web/hud/selectors.ts';
+import { Store, type StoreEvent } from '../src/web/state/store.ts';
+
+const NOW = 5_000_000;
+
+function agent(name: string, slot: number, extra: Partial<AgentView> = {}): AgentView {
+  return {
+    name, model: 'sonnet', modelSource: 'input', seed: slot + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
+    lastErrorAt: null, totalTasks: 3, totalErrors: 0, running: 0, lastEventAt: NOW, ...extra,
+  };
+}
+
+function task(id: string, agentName: string, extra: Partial<TaskView> = {}): TaskView {
+  return {
+    id, sessionId: 'S1', agent: agentName, project: 'alfa', description: 'desc', model: null, status: 'running',
+    startedAt: NOW - 5000, endedAt: null, durationMs: null, toolCalls: 2, lastEventAt: NOW, lastTool: 'Read', lastTarget: 'src/a.ts', ...extra,
+  };
+}
+
+function session(id: string, extra: Partial<SessionView> = {}): SessionView {
+  return { id, project: 'alfa', model: null, startedAt: NOW - 60_000, endedAt: null, endReason: null, lastEventAt: NOW, ...extra };
+}
+
+let n = 0;
+function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
+  n++;
+  return {
+    uid: `f${n}`, ts: NOW + n, receivedAt: NOW + n, sessionId: 'S1', project: 'alfa', agent: null, taskId: null,
+    kind: 'tool_start', tool: 'Read', target: 'src/a.ts', detail: null, status: null, durationMs: null, ...extra,
+  };
+}
+
+function storeWith(s: Partial<Snapshot>): Store {
+  const st = new Store();
+  const msg: ServerMessage = {
+    type: 'hello', protocol: 1,
+    snapshot: {
+      serverTime: NOW, simulate: false, config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
+      agents: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,
+    },
+  };
+  st.apply(msg, NOW);
+  return st;
+}
+
+describe('format', () => {
+  it('formatDuration', () => {
+    expect(formatDuration(null)).toBe('—');
+    expect(formatDuration(-1)).toBe('—');
+    expect(formatDuration(850)).toBe('850 ms');
+    expect(formatDuration(12_400)).toBe('12 s');
+    expect(formatDuration(184_000)).toBe('3 min 04 s');
+    expect(formatDuration(3_720_000)).toBe('1 h 02 min');
+  });
+
+  it('formatAgo e formatClock', () => {
+    expect(formatAgo(NOW - 2000, NOW)).toBe('agora');
+    expect(formatAgo(NOW - 12_000, NOW)).toBe('há 12 s');
+    expect(formatAgo(NOW - 3 * 60_000, NOW)).toBe('há 3 min');
+    expect(formatAgo(NOW - 5 * 3_600_000, NOW)).toBe('há 5 h');
+    expect(formatAgo(NOW - 4 * 86_400_000, NOW)).toBe('há 4 d');
+    expect(formatClock(new Date(2026, 11, 2, 9, 5, 7).getTime())).toBe('09:05:07');
+  });
+
+  it('modelLabel nunca chuta', () => {
+    expect(modelLabel(null)).toBe('desconhecido');
+    expect(modelLabel('haiku')).toBe('Haiku');
+    expect(modelLabel('claude-opus-5-5')).toBe('Opus');
+    expect(modelLabel('modelo-x')).toBe('modelo-x');
+  });
+
+  it('describeEvent cobre os tipos e usa "principal" sem agente', () => {
+    expect(describeEvent(feed({ kind: 'session_start' }))).toMatchObject({ who: 'principal', what: 'sessão iniciada', detail: 'alfa' });
+    expect(describeEvent(feed({ kind: 'prompt' }))).toMatchObject({ what: 'novo prompt', detail: null });
+    expect(describeEvent(feed({ kind: 'tool_start', agent: 'Explore' }))).toMatchObject({ who: 'Explore', what: 'Read', detail: 'src/a.ts', tone: 'info' });
+    expect(describeEvent(feed({ kind: 'tool_error', status: 'error' }))).toMatchObject({ what: 'Read falhou', tone: 'error' });
+    expect(describeEvent(feed({ kind: 'tool_error', status: 'interrupted' })).what).toBe('Read interrompida');
+    expect(describeEvent(feed({ kind: 'subagent_start', agent: 'hud', detail: 'Faz o HUD' }))).toMatchObject({ who: 'hud', detail: 'Faz o HUD', tone: 'accent' });
+    expect(describeEvent(feed({ kind: 'desconhecido' })).tone).toBe('muted');
+  });
+
+  it('currentAction', () => {
+    expect(currentAction({ status: 'running', lastTool: null, lastTarget: null })).toBe('iniciando');
+    expect(currentAction({ status: 'running', lastTool: 'Edit', lastTarget: 'a.ts' })).toBe('Edit a.ts');
+    expect(currentAction({ status: 'running', lastTool: 'Bash', lastTarget: null })).toBe('Bash');
+    expect(currentAction({ status: 'error', lastTool: 'Edit', lastTarget: 'a.ts' })).toBe('erro');
+  });
+});
+
+describe('selectors', () => {
+  it('agentRows: ordem das órbitas, atalhos 1–9 e contagem com filtro', () => {
+    const agents = Array.from({ length: 11 }, (_, i) => agent(`a${i}`, i, { running: i === 0 ? 2 : 0 }));
+    const st = storeWith({
+      agents,
+      tasks: [task('t1', 'a0', { project: 'alfa' }), task('t2', 'a0', { project: 'beta' })],
+      projects: ['alfa', 'beta'],
+    });
+    const rows = agentRows(st, NOW);
+    expect(rows.map((r) => r.name).slice(0, 3)).toEqual(['a0', 'a1', 'a2']);
+    expect(rows[0]!.key).toBe(1);
+    expect(rows[8]!.key).toBe(9);
+    expect(rows[9]!.key).toBeNull();
+    expect(rows[0]!.running).toBe(2);
+    expect(rows[0]!.status).toBe('multi');
+    st.setProjectFilter('beta');
+    expect(agentRows(st, NOW)[0]!.running).toBe(1);
+  });
+
+  it('sessionRows: ativas primeiro, ociosa pelo limite, encerrada; filtro de projeto', () => {
+    const st = storeWith({
+      sessions: [
+        session('fim', { endedAt: NOW - 1000, lastEventAt: NOW - 1000 }),
+        session('velha', { lastEventAt: NOW - 60_000 }),
+        session('viva', { lastEventAt: NOW - 1000 }),
+        session('outra', { project: 'beta', lastEventAt: NOW }),
+      ],
+      tasks: [task('t1', 'x', { sessionId: 'viva' })],
+    });
+    const rows = sessionRows(st, NOW);
+    expect(rows.map((r) => [r.id, r.state])).toEqual([
+      ['outra', 'ativa'],
+      ['viva', 'ativa'],
+      ['velha', 'ociosa'],
+      ['fim', 'encerrada'],
+    ]);
+    expect(rows.find((r) => r.id === 'viva')!.runningTasks).toBe(1);
+    expect(openSessions(st, NOW)).toBe(2);
+    st.setProjectFilter('alfa');
+    expect(sessionRows(st, NOW).map((r) => r.id)).toEqual(['viva', 'velha', 'fim']);
+  });
+
+  it('projectOptions: "Todos" primeiro, com tarefas em execução por projeto', () => {
+    const st = storeWith({
+      projects: ['alfa', 'beta'],
+      tasks: [task('t1', 'x'), task('t2', 'x'), task('t3', 'x', { project: 'beta', status: 'completed' })],
+    });
+    expect(projectOptions(st)).toEqual([
+      { value: null, label: 'Todos os projetos', running: 2 },
+      { value: 'alfa', label: 'alfa', running: 2 },
+      { value: 'beta', label: 'beta', running: 0 },
+    ]);
+  });
+
+  it('historyRows: só terminadas, mais recentes primeiro, com filtro e limite', () => {
+    const st = storeWith({
+      tasks: [
+        task('rodando', 'x'),
+        task('h1', 'x', { status: 'completed', endedAt: NOW - 3000 }),
+        task('h2', 'x', { status: 'error', endedAt: NOW - 1000 }),
+        task('h3', 'x', { status: 'interrupted', endedAt: NOW - 2000, project: 'beta' }),
+      ],
+    });
+    expect(historyRows(st).map((t) => t.id)).toEqual(['h2', 'h3', 'h1']);
+    expect(historyRows(st, 1).map((t) => t.id)).toEqual(['h2']);
+    st.setProjectFilter('beta');
+    expect(historyRows(st).map((t) => t.id)).toEqual(['h3']);
+  });
+
+  it('feedRows: mais novos primeiro, filtrados, limitados', () => {
+    const evs = [feed({ project: 'alfa' }), feed({ project: 'beta' }), feed({ project: 'alfa' })];
+    const st = storeWith({ feed: evs });
+    expect(feedRows(st).map((e) => e.uid)).toEqual([evs[2]!.uid, evs[1]!.uid, evs[0]!.uid]);
+    expect(feedRows(st, 1)).toHaveLength(1);
+    st.setProjectFilter('beta');
+    expect(feedRows(st).map((e) => e.uid)).toEqual([evs[1]!.uid]);
+  });
+});
+
+describe('Store: filtro e config', () => {
+  it('filtro de projeto emite evento e filtra runningTasks', () => {
+    const st = storeWith({ tasks: [task('a', 'x', { project: 'alfa' }), task('b', 'x', { project: 'beta' })] });
+    const events: StoreEvent[] = [];
+    st.subscribe((e) => events.push(e));
+    expect(st.runningTasks('x').map((t) => t.id)).toEqual(['a', 'b']);
+    st.setProjectFilter('beta');
+    st.setProjectFilter('beta'); // repetido não emite
+    expect(events).toEqual([{ type: 'filter', project: 'beta' }]);
+    expect(st.runningTasks('x').map((t) => t.id)).toEqual(['b']);
+    expect(st.runningTasks('x', null).map((t) => t.id)).toEqual(['a', 'b']);
+  });
+
+  it('mensagem config troca os ajustes e avisa se não foi persistida', () => {
+    const st = storeWith({});
+    const events: StoreEvent[] = [];
+    st.subscribe((e) => events.push(e));
+    st.apply({ type: 'config', persisted: false, config: { idleAfterMs: 120_000, errorFlashMs: 4000, strict: true, maxMoonsPerPlanet: 8 } }, NOW);
+    expect(st.config.strict).toBe(true);
+    expect(st.config.idleAfterMs).toBe(120_000);
+    expect(events).toEqual([{ type: 'config', persisted: false }]);
+  });
+});
+
+describe('prefs', () => {
+  it('valida campo a campo e cai no padrão com lixo', () => {
+    expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs('x')).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs({ quality: 'ultra', labels: 'sim', tab: 'outra', project: '' })).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs({ quality: 'baixa', labels: false, tab: 'ajustes', project: 'alfa', sidebarOpen: false, feedOpen: false })).toEqual({
+      quality: 'baixa', labels: false, tab: 'ajustes', project: 'alfa', sidebarOpen: false, feedOpen: false,
+    });
+  });
+
+  it('salva e carrega; JSON corrompido ou storage quebrado não lançam', () => {
+    const mem = new Map<string, string>();
+    const storage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) };
+    savePrefs({ ...DEFAULT_PREFS, quality: 'media', project: 'beta' }, storage);
+    expect(loadPrefs(storage)).toMatchObject({ quality: 'media', project: 'beta' });
+    mem.set([...mem.keys()][0]!, '{quebrado');
+    expect(loadPrefs(storage)).toEqual(DEFAULT_PREFS);
+    const broken = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); } };
+    expect(loadPrefs(broken)).toEqual(DEFAULT_PREFS);
+    expect(() => savePrefs(DEFAULT_PREFS, broken)).not.toThrow();
+    expect(loadPrefs(null)).toEqual(DEFAULT_PREFS);
+  });
+});

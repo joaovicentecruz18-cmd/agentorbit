@@ -18,12 +18,25 @@ const T0 = 1_800_000_000_000;
 /** Roda o simulador por `seconds` simulados, em passos de `stepMs`. */
 function run(profile: SimProfile, seed: number, seconds: number, stepMs = 100): WireEvent[] {
   const events: WireEvent[] = [];
-  const sim = createSimulator({ emit: (e) => events.push(e), profile, seed });
+  const sim = createSimulator({ emit: (e) => events.push(e), profile, seed, runId: 't' });
   for (let t = 0; t <= seconds * 1000; t += stepMs) sim.step(T0 + t);
   return events;
 }
 
 describe('simulador', () => {
+  it('execuções diferentes não repetem ids (mesmo simulate.db reaproveitado)', () => {
+    const ids = (runId: string) => {
+      const events: WireEvent[] = [];
+      const sim = createSimulator({ emit: (e) => events.push(e), profile: 'carga', seed: 1, runId });
+      for (let t = 0; t <= 5000; t += 100) sim.step(T0 + t);
+      return new Set(events.flatMap((e) => [e.uid, e.session, e.agentId, e.toolUseId].filter((x): x is string => !!x)));
+    };
+    const a = ids('run1');
+    const b = ids('run2');
+    expect(a.size).toBeGreaterThan(50);
+    expect([...a].filter((x) => b.has(x))).toEqual([]);
+  });
+
   it('é determinístico e independe do tamanho dos passos', () => {
     const a = run('normal', 7, 120);
     expect(a.length).toBeGreaterThan(50);
@@ -98,7 +111,7 @@ describe('simulador', () => {
     dirs.push(dir);
     const db = openDb(path.join(dir, 'test.db'));
     const events: WireEvent[] = [];
-    const sim = createSimulator({ emit: (e) => events.push(e), profile: 'carga', seed: 42 });
+    const sim = createSimulator({ emit: (e) => events.push(e), profile: 'carga', seed: 42, runId: 't' });
     const counts: number[] = [];
     for (let t = 0; t <= 60_000; t += 100) {
       sim.step(T0 + t);
@@ -132,7 +145,7 @@ describe('simulador', () => {
     vi.useFakeTimers();
     vi.setSystemTime(T0);
     const events: WireEvent[] = [];
-    const sim = createSimulator({ emit: (e) => events.push(e), profile: 'carga', seed: 1 });
+    const sim = createSimulator({ emit: (e) => events.push(e), profile: 'carga', seed: 1, runId: 't' });
     sim.start(100);
     vi.advanceTimersByTime(2000);
     const n = events.length;
@@ -144,5 +157,28 @@ describe('simulador', () => {
     vi.advanceTimersByTime(1000);
     expect(events.length).toBeGreaterThan(n);
     sim.stop();
+  });
+});
+
+describe('resetSimulateDb', () => {
+  it('apaga só simulate.db (e -wal/-shm); nunca o banco real', async () => {
+    const { mkdtempSync, writeFileSync, existsSync, rmSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const { resetSimulateDb } = await import('../src/cli/main.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'agentorbit-sim-'));
+    try {
+      const real = join(dir, 'agentorbit.db');
+      const sim = join(dir, 'simulate.db');
+      for (const f of [real, sim, `${sim}-wal`, `${sim}-shm`]) writeFileSync(f, 'x');
+      resetSimulateDb(real);
+      expect(existsSync(real)).toBe(true);
+      resetSimulateDb(sim);
+      expect([sim, `${sim}-wal`, `${sim}-shm`].map(existsSync)).toEqual([false, false, false]);
+      expect(existsSync(real)).toBe(true);
+      expect(() => resetSimulateDb(sim)).not.toThrow(); // já ausente
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

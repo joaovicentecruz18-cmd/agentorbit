@@ -1,7 +1,8 @@
 // Configuração do servidor: padrões mesclados com ~/.agentorbit/config.json.
 // Valor inválido cai no padrão; arquivo ausente ou corrompido nunca lança.
-import { readFileSync } from 'node:fs';
-import { DEFAULT_PORT } from '../shared/protocol.ts';
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DEFAULT_PORT, IDLE_AFTER_LIMITS, type ConfigPatch } from '../shared/protocol.ts';
 
 export type Config = {
   port: number;
@@ -25,11 +26,64 @@ export const DEFAULT_CONFIG: Readonly<Config> = Object.freeze({
 type Limit = { min: number; max: number };
 const LIMITS: Record<Exclude<keyof Config, 'strict'>, Limit> = {
   port: { min: 1, max: 65535 },
-  idleAfterMs: { min: 1_000, max: 86_400_000 },
+  idleAfterMs: IDLE_AFTER_LIMITS, // mesma fonte do POST /api/config
   errorFlashMs: { min: 0, max: 600_000 },
   staleTaskMs: { min: 60_000, max: 7 * 86_400_000 },
   maxMoonsPerPlanet: { min: 1, max: 64 },
 };
+
+/** Valida o corpo do POST /api/config; null = inválido (chave extra, tipo errado, fora do limite, vazio). */
+export function parseConfigPatch(body: unknown): ConfigPatch | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const obj = body as Record<string, unknown>;
+  const keys = Object.keys(obj);
+  if (keys.length === 0 || keys.some((k) => k !== 'strict' && k !== 'idleAfterMs')) return null;
+  const patch: ConfigPatch = {};
+  if ('strict' in obj) {
+    if (typeof obj.strict !== 'boolean') return null;
+    patch.strict = obj.strict;
+  }
+  if ('idleAfterMs' in obj) {
+    const v = obj.idleAfterMs;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < IDLE_AFTER_LIMITS.min || v > IDLE_AFTER_LIMITS.max) return null;
+    patch.idleAfterMs = v;
+  }
+  return patch;
+}
+
+/**
+ * Mescla só as chaves do patch no arquivo (preserva as demais, ex.: port) e grava
+ * de forma atômica (tmp + rename). Arquivo ausente: cria. Arquivo corrompido (não é
+ * objeto JSON): lança sem tocar nele.
+ */
+export function persistConfigPatch(file: string, patch: ConfigPatch): void {
+  let current: Record<string, unknown> = {};
+  let text: string | undefined;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  if (text !== undefined) {
+    const raw: unknown = JSON.parse(text); // lança se corrompido
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('config.json não é um objeto');
+    current = raw as Record<string, unknown>;
+  }
+  const merged = { ...current, ...patch };
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    writeFileSync(tmp, JSON.stringify(merged, null, 2) + '\n');
+    renameSync(tmp, file);
+  } catch (err) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // nada a limpar
+    }
+    throw err;
+  }
+}
 
 export function loadConfig(file: string): Config {
   const cfg: Config = { ...DEFAULT_CONFIG };

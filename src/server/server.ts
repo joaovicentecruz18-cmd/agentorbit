@@ -10,16 +10,18 @@ import { openDb, type Db } from '../core/db.ts';
 import { applyEvent, reapStaleTasks } from '../core/ingest.ts';
 import type { Paths } from '../core/paths.ts';
 import { drainSpool } from '../core/spool.ts';
+import { applyStrict } from '../core/strict.ts';
 import type { WireEvent } from '../../hook/sanitize.mjs';
-import { PROTOCOL_VERSION, type Snapshot } from '../shared/protocol.ts';
-import type { Config } from './config.ts';
+import { PROTOCOL_VERSION, type ConfigResponse, type Snapshot } from '../shared/protocol.ts';
+import { parseConfigPatch, persistConfigPatch, type Config } from './config.ts';
 import { createHub, type Hub } from './hub.ts';
 import type { SimProfile, Simulator } from './simulate.ts';
-import { agentViews, buildSnapshot, eventsPerMin, taskViews } from './state.ts';
+import { agentViews, buildSnapshot, clientConfig, eventsPerMin, taskViews } from './state.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const PLACEHOLDER_DIR = resolve(import.meta.dirname, 'placeholder');
 const INGEST_BODY_LIMIT = 64 * 1024;
+const CONFIG_BODY_LIMIT = 4 * 1024;
 
 export type ServerOptions = {
   paths: Paths;
@@ -78,6 +80,14 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
       if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
         return reply.code(415).send({ error: 'content-type deve ser application/json' });
       }
+    } else if (path === '/api/config' && req.method === 'POST') {
+      // vem do HUD no navegador: Origin obrigatório e permitido (sem CORS)
+      const origin = req.headers.origin;
+      if (typeof origin !== 'string' || !origins().has(origin)) return reply.code(403).send({ error: 'origem não permitida' });
+      if (req.headers['x-agentorbit'] !== '1') return reply.code(403).send({ error: 'cabeçalho X-AgentOrbit ausente' });
+      if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
+        return reply.code(415).send({ error: 'content-type deve ser application/json' });
+      }
     } else if (path === '/stream') {
       const origin = req.headers.origin;
       if (typeof origin !== 'string' || !origins().has(origin)) {
@@ -99,15 +109,29 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
 
   app.post('/ingest', { bodyLimit: INGEST_BODY_LIMIT }, async (req, reply) => {
     if (simulate) return reply.code(503).send({ error: 'servidor em modo simulação: evento não gravado' });
-    let body: unknown = req.body;
-    if (config.strict && typeof body === 'object' && body !== null && !Array.isArray(body)) {
-      const { target: _t, description: _d, ...rest } = body as Record<string, unknown>;
-      body = rest;
-    }
+    const body = config.strict ? applyStrict(req.body) : req.body;
     const result = applyEvent(db, body, now());
     if (!result) return reply.code(400).send({ error: 'evento inválido' });
     if (!result.duplicate) hub.onApplied(result, false);
     return reply.code(204).send();
+  });
+
+  // Ajustes do HUD. Persiste primeiro (se falhar, nada muda); na simulação só em memória,
+  // porque o config.json é lido pelo hook real.
+  app.post('/api/config', { bodyLimit: CONFIG_BODY_LIMIT }, async (req, reply) => {
+    const patch = parseConfigPatch(req.body);
+    if (!patch) return reply.code(400).send({ error: 'ajuste inválido' });
+    if (!simulate) {
+      try {
+        persistConfigPatch(opts.paths.config, patch);
+      } catch {
+        return reply.code(500).send({ error: 'não foi possível gravar config.json (arquivo corrompido ou sem permissão)' });
+      }
+    }
+    Object.assign(config, patch);
+    const response: ConfigResponse = { config: clientConfig(config), persisted: !simulate };
+    hub.broadcast({ type: 'config', ...response });
+    return response;
   });
 
   app.get('/health', async () => ({ ok: true, app: 'agentorbit', simulate, protocol: PROTOCOL_VERSION }));
@@ -136,7 +160,7 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
 
   function drain(): void {
     try {
-      drainSpool(db, opts.paths.spool, { now, onApplied: (r) => hub.onApplied(r, true) });
+      drainSpool(db, opts.paths.spool, { now, strict: () => config.strict, onApplied: (r) => hub.onApplied(r, true) });
     } catch {
       // spool com problema não derruba o servidor
     }
@@ -151,7 +175,7 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
       timers.push(setInterval(drain, opts.drainIntervalMs ?? 2000));
     } else {
       const emit = (ev: WireEvent): void => {
-        const r = applyEvent(db, ev, now());
+        const r = applyEvent(db, config.strict ? applyStrict(ev) : ev, now());
         if (r && !r.duplicate) hub.onApplied(r, false);
       };
       if (opts.simulator) simulator = opts.simulator(emit);

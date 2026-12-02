@@ -83,3 +83,22 @@ Plano aprovado em 02/12/2026. Fatos sobre hooks em `hooks-verificados.md`.
 | Rótulos CSS2D de planetas e luas somem quando o objeto está atrás da sombra do buraco negro | Os rótulos são DOM e não sabem de profundidade; sem isso apareciam sobre a sombra. |
 | `?debug` expõe `window.agentorbit` (world, system, store) | Diagnóstico e medição de FPS da etapa 5 sem mudar o código. |
 | Medição preliminar (RTX 3060, 1920×1080, 10 planetas, 35 luas): 1.6–2.5 ms por quadro em alta | Medido com renderização forçada e `readPixels`; o painel do app limita o rAF quando está em segundo plano, então o teste de 60 FPS com rAF real fica para a etapa 5. |
+
+## Etapa 4 — HUD
+
+| Decisão | Por quê |
+|---|---|
+| `POST /api/config` (`{ strict?, idleAfterMs? }`) exige `Origin` permitido (o mesmo do `/stream`, mais o Vite com `--dev`), `X-AgentOrbit: 1` e `application/json`; corpo até 4 KB; sem CORS | O HUD roda no navegador, então o Origin é obrigatório (o oposto do `/ingest`). Outra página não consegue mudar os ajustes. |
+| Só aceita as chaves `strict` (booleano) e `idleAfterMs` (inteiro em `IDLE_AFTER_LIMITS`, o mesmo limite de `config.ts`); qualquer outra coisa ou `{}` dá 400 sem mudar nada | Contrato mínimo e fácil de testar; a validação não diverge da leitura do arquivo. |
+| Persiste em `config.json` mesclando só as chaves alteradas (preserva `port` etc.), gravação atômica (tmp + rename); arquivo corrompido dá 500 e nada muda | Não apaga a configuração do usuário às cegas; grava primeiro e só então aplica em memória. |
+| No modo simulação o ajuste vale só em memória (`persisted: false`) e o `config.json` nunca é gravado | O hook real lê esse arquivo; a simulação não pode mudar o comportamento real. |
+| A mudança é transmitida a todos os clientes (`{ type: 'config', config, persisted }`) e o próximo `hello` já sai com os valores novos | Várias abas ficam em sincronia. |
+| Modo estrito vale também na drenagem do spool (servidor e `drain` da CLI, que lê a config com `loadConfig`), pela mesma função `applyStrict` do `/ingest` | O hook pode ter gravado `target`/`description` no spool antes do servidor subir. |
+| Ligar o modo estrito não reescreve o passado: eventos já gravados no banco ficam como estão | A regra descarta dados na entrada; apagar histórico seria uma ação destrutiva separada. |
+| Filtro de projeto vive no `Store` do navegador (`projectFilter`): filtra luas, contagens dos agentes, sessões, histórico e feed; planetas continuam todos visíveis | Planeta é global entre projetos (§2); o filtro só muda o que se vê, nada no servidor. |
+| Preferências de interface (qualidade, nomes, aba, painéis, filtro) no `localStorage`, validadas campo a campo; `?q=` na URL tem prioridade | São do navegador; ajustes que mudam a gravação (estrito, ociosidade) ficam no servidor. |
+| HUD em DOM puro, sem framework; todo texto vindo do servidor via `textContent`; listas e feed atualizam em lote (~4–5×/s) e só a aba visível | Sem dependências novas; dados de hook nunca viram HTML; aguenta os ~48 eventos/s do perfil de carga. |
+| Clique na cena foca o planeta (lua → planeta dela); na visão geral o hover prefere o planeta | Luas são pequenas demais para mirar de longe; de perto o tooltip da lua aparece. |
+| Simulador: ids com prefixo por execução, e `start --simulate` zera o `simulate.db` | Com seed fixa, uma segunda execução repetia os uids (tudo virava duplicata) e tarefas antigas ficavam "em execução" para sempre. Só apaga arquivo chamado `simulate.db`. |
+| Eventos simulados também passam por `applyStrict` | A interface da simulação reflete o modo estrito como a real. |
+| Qualidade automática mede o intervalo entre quadros | Navegador que limita o rAF (aba ou painel em segundo plano) faz o modo automático descer; ele volta a subir depois de 15 s acima de 57 FPS (respeitando os 60 s de espera do nível que falhou). |

@@ -187,6 +187,9 @@ export class OrbitSystem implements SceneModule {
       this.applyChanges(e.agents, e.tasks, !e.replay, e.newAgents);
     } else if (e.type === 'update') {
       this.applyChanges(e.agents, e.tasks, true, []);
+    } else if (e.type === 'filter') {
+      // filtro de projeto: luas de outros projetos saem e as do projeto entram, sem animação
+      for (const name of this.planets.keys()) this.syncMoons(name, true);
     }
   }
 

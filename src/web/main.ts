@@ -1,6 +1,9 @@
 // Entrada da interface: conecta o stream, monta a cena e liga os atalhos.
 // Atalhos: espaço pausa, H esconde o HUD, 1–9 focam planetas, Esc visão geral, F mostra FPS.
-// Qualidade: ?q=alta|media|baixa|auto (padrão auto; o seletor entra no HUD da etapa 4).
+// Qualidade: ?q=alta|media|baixa|auto sobrepõe a preferência salva (aba Ajustes do HUD).
+import { postConfig } from './hud/api.ts';
+import { createHud } from './hud/index.ts';
+import { loadPrefs, savePrefs, type Prefs } from './hud/prefs.ts';
 import { connectStream } from './net/stream.ts';
 import { QUALITY_LEVELS, type QualityMode } from './scene/quality.ts';
 import { OrbitSystem } from './scene/system.ts';
@@ -24,23 +27,39 @@ const ui = {
   webglError: $('webgl-error'),
 };
 
-function qualityFromUrl(): QualityMode {
+function qualityFromUrl(): QualityMode | null {
   const q = new URLSearchParams(location.search).get('q');
-  return q === 'auto' || (QUALITY_LEVELS as readonly string[]).includes(q ?? '') ? (q as QualityMode) : 'auto';
+  return q === 'auto' || (QUALITY_LEVELS as readonly string[]).includes(q ?? '') ? (q as QualityMode) : null;
 }
+
+let prefs: Prefs = loadPrefs();
 
 const reducedMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const store = new Store();
+store.setProjectFilter(prefs.project);
 
 let world: World;
 try {
-  world = new World(canvas, { quality: qualityFromUrl(), reducedMotion: reducedMotionQuery.matches });
+  world = new World(canvas, { quality: qualityFromUrl() ?? prefs.quality, reducedMotion: reducedMotionQuery.matches });
 } catch (err) {
   ui.webglError.hidden = false;
   throw err;
 }
 const system = new OrbitSystem(world, store, $('labels'));
 world.add(system);
+
+const applyLabels = (): void => system.setLabelsVisible(prefs.labels && !document.body.classList.contains('hud-hidden'));
+applyLabels();
+
+// Preferências vindas do HUD: aplica o que mudou e salva.
+function applyPrefs(next: Prefs): void {
+  const prev = prefs;
+  prefs = { ...next };
+  if (next.quality !== prev.quality) world.setQualityMode(next.quality);
+  if (next.labels !== prev.labels) applyLabels();
+  if (next.project !== prev.project) store.setProjectFilter(next.project);
+  savePrefs(prefs);
+}
 
 // Intensidade do buraco negro = eventos/min suavizados.
 world.add({
@@ -81,6 +100,8 @@ store.subscribe((e) => {
 });
 refreshOverlay();
 
+createHud({ root: $('hud'), store, world, scene: system, prefs: { ...prefs }, onPrefsChange: applyPrefs, postConfig });
+
 function setPaused(p: boolean): void {
   world.setPaused(p);
   ui.paused.hidden = !p;
@@ -90,12 +111,14 @@ addEventListener('keydown', (ev) => {
   const t = ev.target as HTMLElement | null;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  // espaço/Enter num botão ou aba do HUD acionam o controle, não o atalho
+  if ((ev.code === 'Space' || ev.key === 'Enter') && t?.closest('button, a, [role="tab"], [role="switch"]')) return;
   if (ev.code === 'Space') {
     ev.preventDefault();
     setPaused(!world.paused);
   } else if (ev.key === 'h' || ev.key === 'H') {
-    const hidden = document.body.classList.toggle('hud-hidden');
-    system.setLabelsVisible(!hidden);
+    document.body.classList.toggle('hud-hidden');
+    applyLabels();
   } else if (ev.key === 'f' || ev.key === 'F') {
     ui.fps.hidden = !ui.fps.hidden;
   } else if (ev.key === 'Escape') {

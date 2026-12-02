@@ -1,9 +1,9 @@
 // CLI do AgentOrbit: agentorbit install | uninstall | start | status | drain
 // Opções: --dry-run, --port <n>, --simulate, --profile, --dev, --settings <caminho> (padrão ~/.claude/settings.json)
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { HOOK_EVENTS } from '../../hook/sanitize.mjs';
 import { openDb } from '../core/db.ts';
@@ -80,7 +80,9 @@ export async function main(argv: string[]): Promise<number> {
     case 'drain': {
       const db = openDb(paths.db);
       try {
-        const r = drainSpool(db, paths.spool);
+        const { loadConfig } = await import('../server/config.ts');
+        const cfg = loadConfig(paths.config);
+        const r = drainSpool(db, paths.spool, { strict: () => cfg.strict });
         console.log(`Spool drenado: ${r.applied} novos, ${r.duplicates} duplicados, ${r.invalid} inválidos.`);
       } finally {
         db.close();
@@ -193,6 +195,7 @@ async function start(o: StartOptions): Promise<number> {
     console.error(`Perfil inválido: ${o.profile} (use normal ou carga)`);
     return 2;
   }
+  if (o.simulate) resetSimulateDb(o.paths.db);
   // Import dinâmico: os outros comandos não precisam carregar o Fastify.
   const { loadConfig } = await import('../server/config.ts');
   const { createServer } = await import('../server/server.ts');
@@ -272,4 +275,20 @@ if (import.meta.main) {
       process.exit(1);
     },
   );
+}
+
+/**
+ * A simulação começa do zero a cada `start --simulate`: tarefas que ficaram "em execução"
+ * numa simulação anterior virariam luas paradas. Só apaga um arquivo chamado simulate.db
+ * (e o -wal/-shm dele); o banco real nunca passa por aqui. Arquivo em uso: segue com ele.
+ */
+export function resetSimulateDb(file: string): void {
+  if (basename(file) !== 'simulate.db') return;
+  for (const f of [file, `${file}-wal`, `${file}-shm`]) {
+    try {
+      rmSync(f, { force: true });
+    } catch {
+      // aberto por outro processo (outra simulação): reaproveita
+    }
+  }
 }

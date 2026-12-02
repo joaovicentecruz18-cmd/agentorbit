@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { transaction, type Db } from './db.ts';
 import { applyEvent, type ApplyResult } from './ingest.ts';
+import { applyStrict } from './strict.ts';
 
 export const SPOOL_FILE = /^\d{13}-[A-Za-z0-9_.:-]+\.json$/;
 
@@ -18,6 +19,8 @@ export type DrainOptions = {
   onApplied?: (result: ApplyResult) => void;
   /** Só para testes: substitui applyEvent. */
   apply?: typeof applyEvent;
+  /** Consultado a cada drenagem: se verdadeiro, descarta target/description antes de gravar. */
+  strict?: () => boolean;
 };
 
 export function listSpool(dir: string): string[] {
@@ -45,6 +48,7 @@ export function drainSpool(db: Db, dir: string, opts: DrainOptions = {}): DrainR
   const batchSize = opts.batchSize ?? 500;
   const apply = opts.apply ?? applyEvent;
   const now = opts.now ?? Date.now;
+  const strict = opts.strict?.() ?? false;
   const result: DrainResult = { applied: 0, duplicates: 0, invalid: 0 };
   const files = listSpool(dir);
 
@@ -61,7 +65,7 @@ export function drainSpool(db: Db, dir: string, opts: DrainOptions = {}): DrainR
           if ((err as NodeJS.ErrnoException).code === 'ENOENT') continue; // outro processo já drenou
           payload = null; // corrompido: descartado
         }
-        const res = payload === null ? null : apply(db, payload, now());
+        const res = payload === null ? null : apply(db, strict ? applyStrict(payload) : payload, now());
         if (!res) result.invalid++;
         else if (res.duplicate) result.duplicates++;
         else {

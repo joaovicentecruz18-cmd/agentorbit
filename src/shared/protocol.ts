@@ -101,7 +101,21 @@ export type ServerMessage =
   | { type: 'event'; event: FeedEvent; replay: boolean; agents: AgentView[]; tasks: TaskView[]; sessions: SessionView[] }
   /** Mudanças sem evento novo (ex.: tarefa abandonada marcada como interrompida). */
   | { type: 'update'; agents: AgentView[]; tasks: TaskView[] }
-  | { type: 'stats'; serverTime: number; eventsPerMin: number };
+  | { type: 'stats'; serverTime: number; eventsPerMin: number }
+  /** Ajustes mudaram (POST /api/config de qualquer aba). */
+  | { type: 'config'; config: ClientConfig; persisted: boolean };
+
+/** Corpo do POST /api/config (só os campos que mudam). */
+export type ConfigPatch = {
+  strict?: boolean;
+  idleAfterMs?: number;
+};
+
+/** Resposta do POST /api/config. persisted = false no modo simulação (não grava o config.json real). */
+export type ConfigResponse = { config: ClientConfig; persisted: boolean };
+
+/** Limites aceitos para idleAfterMs (iguais aos de src/server/config.ts). */
+export const IDLE_AFTER_LIMITS = { min: 1_000, max: 86_400_000 } as const;
 
 export type ClientMessage =
   /** Evento desenhado na tela: mede a latência ponta a ponta. */

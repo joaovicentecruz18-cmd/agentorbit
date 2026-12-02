@@ -20,7 +20,11 @@ export type StoreEvent =
   | { type: 'event'; event: FeedEvent; replay: boolean; tasks: TaskChange[]; agents: AgentView[]; newAgents: string[] }
   | { type: 'update'; tasks: TaskChange[]; agents: AgentView[] }
   | { type: 'stats'; eventsPerMin: number }
-  | { type: 'connection'; state: ConnectionState };
+  | { type: 'connection'; state: ConnectionState }
+  /** Ajustes do servidor mudaram (modo estrito, ociosidade). persisted = false na simulação. */
+  | { type: 'config'; persisted: boolean }
+  /** Filtro de projeto mudou: luas, listas e feed devem se refazer. */
+  | { type: 'filter'; project: string | null };
 
 export const FEED_LIMIT = 200;
 export const FINISHED_TASK_LIMIT = 300;
@@ -43,6 +47,8 @@ export class Store {
   clockOffset = 0;
   /** Já recebeu pelo menos um snapshot. */
   ready = false;
+  /** Filtro de projeto da interface (null = todos). Só afeta a visualização. */
+  projectFilter: string | null = null;
 
   private listeners = new Set<(e: StoreEvent) => void>();
   private activityValue = 0;
@@ -51,6 +57,12 @@ export class Store {
   subscribe(fn: (e: StoreEvent) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
+  }
+
+  setProjectFilter(project: string | null): void {
+    if (project === this.projectFilter) return;
+    this.projectFilter = project;
+    this.emit({ type: 'filter', project });
   }
 
   setConnection(state: ConnectionState): void {
@@ -106,6 +118,10 @@ export class Store {
         this.clockOffset = msg.serverTime - localNow;
         this.emit({ type: 'stats', eventsPerMin: msg.eventsPerMin });
         break;
+      case 'config':
+        this.config = msg.config;
+        this.emit({ type: 'config', persisted: msg.persisted });
+        break;
     }
   }
 
@@ -114,10 +130,12 @@ export class Store {
     return [...this.agents.values()].sort((a, b) => a.orbitSlot - b.orbitSlot);
   }
 
-  /** Tarefas em execução de um agente, da mais antiga para a mais nova. */
-  runningTasks(agent: string): TaskView[] {
+  /** Tarefas em execução de um agente (no projeto filtrado, por padrão), da mais antiga para a mais nova. */
+  runningTasks(agent: string, project: string | null = this.projectFilter): TaskView[] {
     const out: TaskView[] = [];
-    for (const t of this.tasks.values()) if (t.agent === agent && t.status === 'running') out.push(t);
+    for (const t of this.tasks.values()) {
+      if (t.agent === agent && t.status === 'running' && (project === null || t.project === project)) out.push(t);
+    }
     return out.sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
   }
 
