@@ -11,7 +11,7 @@ Data: 02/12/2026. Critérios de `PROMPT.md` §7. Cada linha tem um script reprod
 | 60 FPS em alta com 10 planetas e 30 luas | **164,8 FPS** médios; 1% mais lento **160,5 FPS**; p99 do quadro **6,2 ms**; 0 quadros acima de 20 ms em 60 s (9.891 quadros, 2560×1440) | `fps.json` | OK |
 | Latência evento → tela < 1 s | **p50 24 ms, p95 46 ms** (hook → servidor p95 33 ms; servidor → quadro desenhado p95 17 ms), 81/81 eventos | `latencia.json` | OK |
 | Hook sem atraso perceptível: tempo do script | p95 **160 ms** com servidor no ar, **150 ms** desligado, **458 ms** com servidor travado; sempre saída 0 e nada no stdout/stderr | `hook.json` | OK |
-| Hook sem atraso perceptível: A/B de sessão | com hooks, **+38 a +126 ms** no tempo da sessão fora da API e **+102 a +244 ms** no tempo total (3 rodadas de 8 sessões por grupo); 2 das 3 rodadas dentro do limite de 200 ms. Sem chamada de API: veja as observações | `ab-sessao*.json` | Parcial |
+| Hook sem atraso perceptível: A/B de sessão | com hooks, **+29 a +126 ms** no tempo da sessão fora da API e **+79 a +244 ms** no tempo total (4 rodadas, 29 sessões por grupo); 3 das 4 rodadas dentro do limite de 200 ms. Sem chamada de API: veja as observações | `ab-sessao*.json` | Parcial |
 | Servidor fora do ar → spool, sem perda nem duplicata | 60/60 eventos no banco depois de drenar, 60 linhas = 60 uids; drenar de novo aplica 0 (60 duplicatas ignoradas) | `hook.json` | OK |
 | `uninstall` byte a byte, mesmo após `install` repetido | SHA-256 igual ao original e ao backup em 9 cenários (`install` ×3, `uninstall` ×2) | `uninstall.json` | OK |
 | Privacidade | 41 canários em 23 payloads, 4 cenários (no ar, spool, estrito no ar, estrito no spool): 0 ocorrências por SQL (57 colunas, 5 tabelas) e por varredura de bytes (.db/-wal/-shm e spool). Banco e spool reais: 0 problemas | `privacidade.json` | OK |
@@ -72,7 +72,7 @@ Quase todo o tempo é a partida do Node (~90–120 ms nesta máquina). No servid
 
 ### A/B de sessão (`scripts/aceite/ab-sessao.ts`)
 
-Cada rodada tem 8 sessões alternadas de `claude -p --model haiku` em cada grupo:
+Cada rodada tem 8 sessões alternadas de `claude -p --model haiku` em cada grupo (a rodada 4, 5):
 
 - **A**, com os hooks do `settings.json`: `AGENTORBIT_HOME` temporário apontando para uma porta sem servidor, então os eventos vão para o spool.
 - **B**, sem hooks: `--settings {"disableAllHooks":true}`.
@@ -84,11 +84,12 @@ Medianas de cada rodada, com hooks (A) e sem hooks (B):
 | 1 (`ab-sessao.json`) | 338,5 / 300,5 ms | +38 ms | 1.591,5 / 1.490 ms | +101,5 ms | dentro |
 | 2 (`ab-sessao-rodada2.json`) | 1.067,5 / 941,5 ms | +126 ms | 3.637,5 / 3.394 ms | +243,5 ms | **acima** no tempo total |
 | 3 (`ab-sessao-rodada3.json`) | 1.053 / 962,5 ms | +90,5 ms | 3.510,5 / 3.365,5 ms | +145 ms | dentro |
+| 4 (`ab-sessao-rodada4.json`, rodada pelo usuário no próprio terminal) | 229 / 200 ms | +29 ms | 1.307 / 1.228 ms | +79 ms | dentro |
 
-Nas 24 sessões com hooks, SessionStart, prompt e SessionEnd chegaram ao spool; nas 24 sem hooks, o spool ficou vazio.
+Nas 29 sessões com hooks, SessionStart, prompt e SessionEnd chegaram ao spool; nas 29 sem hooks, o spool ficou vazio.
 
-- **Cobertura parcial.** A única CLI na máquina é a do app desktop, e ela respondeu "Not logged in" nas três rodadas (`auth status`: `loggedIn: false`). A sessão abre, recebe o prompt e encerra, mas não chama a API nem a ferramenta. Por isso o A/B mede a partida e a saída com hooks, não uma volta completa com ferramenta. O custo por ferramenta aparece no critério de latência (mesmo hook, mesmo processo).
-- **A diferença varia com a carga da máquina.** Nas rodadas 2 e 3 a máquina estava mais lenta: o grupo sem hooks levou 3,4 s contra 1,5 s na rodada 1. A maior parte da diferença no tempo total vem da saída: o Claude Code espera o hook do `SessionEnd` terminar, e esse tempo é a partida de um processo Node, que fica mais lenta com a máquina carregada. Durante a sessão, os hooks rodam em modo async.
+- **Cobertura parcial.** A única CLI na máquina é a do app desktop, e ela respondeu "Not logged in" nas quatro rodadas, inclusive rodando no terminal do usuário (`auth status`: `loggedIn: false`). A sessão abre, recebe o prompt e encerra, mas não chama a API nem a ferramenta. Por isso o A/B mede a partida e a saída com hooks, não uma volta completa com ferramenta. O custo por ferramenta aparece no critério de latência (mesmo hook, mesmo processo).
+- **A diferença varia com a carga da máquina.** Nas rodadas 2 e 3 a máquina estava mais lenta: o grupo sem hooks levou 3,4 s contra 1,2–1,5 s nas rodadas 1 e 4. A maior parte da diferença no tempo total vem da saída: o Claude Code espera o hook do `SessionEnd` terminar, e esse tempo é a partida de um processo Node, que fica mais lenta com a máquina carregada. Durante a sessão, os hooks rodam em modo async.
 - O A/B confirmou que o `SessionEnd` chega com o servidor fora do ar e vai para o spool.
 
 ### Uninstall (`scripts/aceite/uninstall.ts`)
@@ -120,7 +121,7 @@ Os payloads passaram pelo hook real. Um controle positivo prova que a varredura 
 ## Limitações conhecidas
 
 - **A/B sem chamada de API:** é preciso o login da CLI (veja acima). Para repetir com uma volta completa: rode `claude.exe auth login` num PowerShell comum, confira `auth status` (`loggedIn: true`) e rode `npm run aceite:ab` (ou `--claude <caminho do claude.exe>`).
-- **Custo do `SessionEnd` na saída:** de +100 a +240 ms no tempo total de cada sessão, conforme a carga da máquina. Acontece uma vez, ao encerrar.
+- **Custo do `SessionEnd` na saída:** de +80 a +240 ms no tempo total de cada sessão, conforme a carga da máquina. Acontece uma vez, ao encerrar.
 - **Subagente retomado fora de ordem:** se o `SubagentStop` da retomada chegar antes do `SubagentStart` dela, a lua fica em execução até o fim da sessão ou até a varredura de tarefas paradas (60 min).
 - **Descrições:** a descrição curta de `Agent`/`Bash` é escrita pelo Claude e pode citar um caminho absoluto. O modo estrito a remove.
 - **Backfill** (opcional no `PROMPT.md`) não foi implementado.
