@@ -62,3 +62,24 @@ Plano aprovado em 02/12/2026. Fatos sobre hooks em `hooks-verificados.md`.
 | Perfil `carga` do simulador: 10 planetas, ~30 luas, ~48 eventos/s | Mede a cena, não o banco (ritmo real do Claude Code é bem menor). |
 | CLI importa o servidor só no `start` | `status`, `drain` e `install` não carregam o Fastify. |
 | Página provisória em `/` até existir `dist/` | Mostra conexão e feed reais enquanto a cena 3D não existe (etapa 3). |
+
+## Etapa 3 — cena 3D
+
+| Decisão | Por quê |
+|---|---|
+| Unidades da cena: raio de Schwarzschild = 1; buraco negro na origem, disco no plano XZ de r = 3 a 9 | Os shaders de lente e Doppler ficam com as fórmulas diretas. |
+| Órbita do planeta = `15 + slot × 6.5`; o slot é a ordem de chegada e nunca muda | Posição independe dos outros planetas. 6.5 > 2 × extensão máxima (Opus com anéis e 8 luas ≈ 2.81): sistemas vizinhos nunca se tocam (testado). |
+| Tipo, paleta, anéis, inclinação (≤ 10°), fase e rotação vêm só de `mulberry32(seed)`; o modelo muda só o tamanho | Mesmo agente → mesmo planeta sempre, mesmo se o modelo for descoberto depois. |
+| Luas visíveis = as 8 tarefas em execução mais antigas; o resto vira "+N" | Uma lua na tela não some porque outra começou. |
+| Lente por ray marching no passe de tela, só dentro de uma esfera de influência; disco calculado dentro do ray march | Custo só nos pixels perto do buraco negro; o lado de trás do disco aparece curvado. Planetas na frente são preservados pela profundidade. |
+| Qualidade alta/média/baixa + automático: desce com FPS médio < 50 por 3 s, sobe com > 57 por 15 s, não volta a um nível que falhou há menos de 60 s | Histerese evita oscilar. Parâmetros em `src/web/scene/quality.ts` (testado). |
+| Qualidade por `?q=` (`alta`, `media`, `baixa` ou `auto`) até o seletor do HUD (etapa 4) | Permite medir FPS em nível fixo. |
+| Atividade do buraco negro = eventos/min com média móvel exponencial (τ = 5 s) no navegador | Mudanças suaves sem depender da cadência do `stats`. |
+| Eventos `replay` (spool) aplicam o estado final sem animação | Um lote atrasado não dispara dezenas de espirais ao mesmo tempo. |
+| `ack` de latência enviado depois do primeiro quadro que desenhou o evento | Mede até a tela, não só até o WebSocket. |
+| Atalhos: espaço pausa, H esconde HUD e rótulos, 1–9 focam planetas, Esc visão geral, F mostra FPS | Espaço/H/1–9 vêm da especificação; Esc e F ajudam a navegar e medir. O banner SIMULAÇÃO nunca some. |
+| `npm run dev` (Vite 5173) faz proxy de `/stream` e `/api` para 4747 com `changeOrigin` | O servidor recusa Host diferente; o Origin do Vite só é aceito com `start --dev`. |
+| Calibração: bloom com limiar 1.3, raio 0.45 e força 0.6 (alta) / 0.45 (média); brilho do disco reduzido; rastro da espiral de ~0.8 s | Com a atividade máxima a imagem estourava em branco e os rastros longos poluíam a lente. |
+| Rótulos CSS2D de planetas e luas somem quando o objeto está atrás da sombra do buraco negro | Os rótulos são DOM e não sabem de profundidade; sem isso apareciam sobre a sombra. |
+| `?debug` expõe `window.agentorbit` (world, system, store) | Diagnóstico e medição de FPS da etapa 5 sem mudar o código. |
+| Medição preliminar (RTX 3060, 1920×1080, 10 planetas, 35 luas): 1.6–2.5 ms por quadro em alta | Medido com renderização forçada e `readPixels`; o painel do app limita o rAF quando está em segundo plano, então o teste de 60 FPS com rAF real fica para a etapa 5. |

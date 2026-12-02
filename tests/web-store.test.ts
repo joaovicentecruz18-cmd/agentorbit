@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import type { AgentView, FeedEvent, ServerMessage, Snapshot, TaskView } from '../src/shared/protocol.ts';
+import { FEED_LIMIT, FINISHED_TASK_LIMIT, Store, type StoreEvent } from '../src/web/state/store.ts';
+
+const NOW = 2_000_000;
+
+function agent(name: string, slot: number, extra: Partial<AgentView> = {}): AgentView {
+  return {
+    name, model: 'sonnet', modelSource: 'input', seed: slot * 7 + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
+    lastErrorAt: null, totalTasks: 0, totalErrors: 0, running: 0, lastEventAt: NOW, ...extra,
+  };
+}
+
+function task(id: string, agentName: string, extra: Partial<TaskView> = {}): TaskView {
+  return {
+    id, sessionId: 'S1', agent: agentName, project: 'proj', description: null, model: null, status: 'running',
+    startedAt: NOW, endedAt: null, durationMs: null, toolCalls: 0, lastEventAt: NOW, lastTool: null, lastTarget: null, ...extra,
+  };
+}
+
+let n = 0;
+function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
+  n++;
+  return {
+    uid: `u${n}`, ts: NOW + n, receivedAt: NOW + n, sessionId: 'S1', project: 'proj', agent: null, taskId: null,
+    kind: 'tool_start', tool: 'Read', target: null, detail: null, status: null, durationMs: null, ...extra,
+  };
+}
+
+function hello(extra: Partial<Snapshot> = {}): ServerMessage {
+  return {
+    type: 'hello',
+    protocol: 1,
+    snapshot: {
+      serverTime: NOW, simulate: false,
+      config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
+      agents: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...extra,
+    },
+  };
+}
+
+function eventMsg(event: FeedEvent, rows: { agents?: AgentView[]; tasks?: TaskView[] } = {}, replay = false): ServerMessage {
+  return { type: 'event', event, replay, agents: rows.agents ?? [], tasks: rows.tasks ?? [], sessions: [] };
+}
+
+function collect(store: Store): StoreEvent[] {
+  const out: StoreEvent[] = [];
+  store.subscribe((e) => out.push(e));
+  return out;
+}
+
+describe('Store', () => {
+  it('hello monta o estado, emite reset e fica ao vivo', () => {
+    const s = new Store();
+    const events = collect(s);
+    s.apply(hello({ agents: [agent('b', 1), agent('a', 0)], tasks: [task('t1', 'a')], projects: ['proj'], simulate: true }), NOW);
+    expect(s.ready).toBe(true);
+    expect(s.simulate).toBe(true);
+    expect(s.agentsBySlot().map((a) => a.name)).toEqual(['a', 'b']);
+    expect(s.runningTasks('a').map((t) => t.id)).toEqual(['t1']);
+    expect(events.map((e) => e.type)).toEqual(['reset', 'connection']);
+    expect(s.connection).toBe('live');
+  });
+
+  it('reconexão (novo hello) substitui o estado em vez de somar', () => {
+    const s = new Store();
+    s.apply(hello({ agents: [agent('a', 0)], tasks: [task('t1', 'a')] }), NOW);
+    s.setConnection('reconnecting');
+    s.apply(hello({ agents: [agent('b', 0)], tasks: [] }), NOW);
+    expect([...s.agents.keys()]).toEqual(['b']);
+    expect(s.tasks.size).toBe(0);
+    expect(s.connection).toBe('live');
+  });
+
+  it('evento: agente novo, mudança de tarefa com estado anterior e feed', () => {
+    const s = new Store();
+    s.apply(hello({ agents: [agent('a', 0)] }), NOW);
+    const events = collect(s);
+
+    s.apply(eventMsg(feed({ kind: 'subagent_start', agent: 'x' }), { agents: [agent('x', 1, { running: 1 })], tasks: [task('t1', 'x')] }), NOW);
+    const e1 = events.at(-1)!;
+    expect(e1.type).toBe('event');
+    if (e1.type !== 'event') throw new Error();
+    expect(e1.newAgents).toEqual(['x']);
+    expect(e1.tasks[0]!.previous).toBeUndefined();
+    expect(e1.replay).toBe(false);
+
+    s.apply(eventMsg(feed({ kind: 'subagent_stop', agent: 'x' }), { agents: [agent('x', 1)], tasks: [task('t1', 'x', { status: 'completed', endedAt: NOW + 50 })] }, true), NOW);
+    const e2 = events.at(-1)!;
+    if (e2.type !== 'event') throw new Error();
+    expect(e2.newAgents).toEqual([]);
+    expect(e2.replay).toBe(true);
+    expect(e2.tasks[0]!.previous?.status).toBe('running');
+    expect(e2.tasks[0]!.task.status).toBe('completed');
+    expect(s.runningTasks('x')).toEqual([]);
+    expect(s.feed).toHaveLength(2);
+  });
+
+  it('projeto novo entra na lista ordenada, sem repetir', () => {
+    const s = new Store();
+    s.apply(hello({ projects: ['b'] }), NOW);
+    s.apply(eventMsg(feed({ project: 'a' })), NOW);
+    s.apply(eventMsg(feed({ project: 'a' })), NOW);
+    s.apply(eventMsg(feed({ project: null })), NOW);
+    expect(s.projects).toEqual(['a', 'b']);
+  });
+
+  it('feed limitado aos mais recentes', () => {
+    const s = new Store();
+    s.apply(hello(), NOW);
+    for (let i = 0; i < FEED_LIMIT + 25; i++) s.apply(eventMsg(feed()), NOW);
+    expect(s.feed).toHaveLength(FEED_LIMIT);
+    expect(s.feed.at(-1)!.uid).toBe(`u${n}`);
+  });
+
+  it('poda tarefas concluídas antigas, nunca as em execução', () => {
+    const s = new Store();
+    s.apply(hello({ tasks: [task('vivo', 'a', { startedAt: 1 })] }), NOW);
+    for (let i = 0; i < FINISHED_TASK_LIMIT + 10; i++) {
+      s.apply(eventMsg(feed(), { tasks: [task(`f${i}`, 'a', { status: 'completed', endedAt: NOW + i })] }), NOW);
+    }
+    expect(s.tasks.has('vivo')).toBe(true);
+    expect(s.tasks.has('f0')).toBe(false);
+    expect(s.tasks.has(`f${FINISHED_TASK_LIMIT + 9}`)).toBe(true);
+    expect([...s.tasks.values()].filter((t) => t.status !== 'running')).toHaveLength(FINISHED_TASK_LIMIT);
+  });
+
+  it('update (tarefa abandonada) muda o estado sem entrar no feed', () => {
+    const s = new Store();
+    s.apply(hello({ agents: [agent('a', 0, { running: 1 })], tasks: [task('t1', 'a')] }), NOW);
+    const events = collect(s);
+    s.apply({ type: 'update', agents: [agent('a', 0)], tasks: [task('t1', 'a', { status: 'interrupted' })] }, NOW);
+    expect(events.at(-1)!.type).toBe('update');
+    expect(s.feed).toHaveLength(0);
+    expect(s.tasks.get('t1')!.status).toBe('interrupted');
+  });
+
+  it('agentStatus usa o relógio do servidor (clockOffset)', () => {
+    const s = new Store();
+    // relógio local 10 s atrasado em relação ao servidor
+    s.apply(hello({ serverTime: NOW, agents: [agent('a', 0, { running: 1, lastEventAt: NOW - 25_000 })] }), NOW - 10_000);
+    expect(s.agentStatus('a', NOW - 10_000)).toBe('active');
+    expect(s.agentStatus('a', NOW - 10_000 + 6000)).toBe('idle');
+    expect(s.agentStatus('nao-existe', NOW)).toBe('idle');
+  });
+
+  it('agentStatus: erro recente tem prioridade; duas tarefas = multi', () => {
+    const s = new Store();
+    s.apply(hello({ agents: [agent('e', 0, { running: 1, lastErrorAt: NOW - 1000 }), agent('m', 1, { running: 2 })] }), NOW);
+    expect(s.agentStatus('e', NOW)).toBe('error');
+    expect(s.agentStatus('e', NOW + 5000)).toBe('active');
+    expect(s.agentStatus('m', NOW)).toBe('multi');
+  });
+
+  it('atividade suaviza eventos/min (média móvel)', () => {
+    const s = new Store();
+    s.apply(hello({ eventsPerMin: 0 }), 1000);
+    expect(s.activity(1000)).toBe(0);
+    s.apply({ type: 'stats', serverTime: 1000, eventsPerMin: 120 }, 1000);
+    const after5s = s.activity(6000);
+    expect(after5s).toBeGreaterThan(120 * 0.6);
+    expect(after5s).toBeLessThan(120 * 0.66);
+    expect(s.activity(60_000)).toBeCloseTo(120, 1);
+  });
+
+  it('desinscrever para de receber eventos', () => {
+    const s = new Store();
+    let count = 0;
+    const off = s.subscribe(() => count++);
+    s.apply(hello(), NOW);
+    off();
+    s.apply(eventMsg(feed()), NOW);
+    expect(count).toBe(2); // reset + connection
+  });
+});

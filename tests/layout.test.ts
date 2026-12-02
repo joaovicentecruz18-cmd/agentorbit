@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { fnv1a32 } from '../src/core/seed.ts';
+import type { TaskView } from '../src/shared/protocol.ts';
+import {
+  BLACK_HOLE,
+  MAX_INCLINATION,
+  MAX_MOONS,
+  MAX_PLANET_RADIUS,
+  MOON_SIZE,
+  ORBIT_GAP,
+  PLANET_KINDS,
+  moonOrbit,
+  moonOrbitRadius,
+  orbitPosition,
+  orbitRadius,
+  orbitalPeriod,
+  planetExtent,
+  planetParams,
+  planetRadius,
+  visibleMoons,
+} from '../src/web/scene/layout.ts';
+
+const agent = (name: string, slot: number, model: 'haiku' | 'sonnet' | 'opus' | 'fable' | null = 'sonnet') => ({
+  seed: fnv1a32(name),
+  orbitSlot: slot,
+  model,
+});
+
+function task(id: string, startedAt: number): TaskView {
+  return {
+    id, sessionId: 'S', agent: 'a', project: 'p', description: null, model: null, status: 'running',
+    startedAt, endedAt: null, durationMs: null, toolCalls: 0, lastEventAt: startedAt, lastTool: null, lastTarget: null,
+  };
+}
+
+describe('planetParams', () => {
+  it('é determinístico: mesmo agente → mesmo planeta', () => {
+    expect(planetParams(agent('Explore', 2))).toEqual(planetParams(agent('Explore', 2)));
+  });
+
+  it('seeds diferentes geram planetas diferentes', () => {
+    const names = ['Explore', 'general-purpose', 'backend', 'cena-3d', 'hud', 'verificador', 'Plan', 'claude'];
+    const sigs = new Set(names.map((n) => JSON.stringify(planetParams(agent(n, 0)))));
+    expect(sigs.size).toBe(names.length);
+  });
+
+  it('cobre os quatro tipos de planeta numa amostra grande', () => {
+    const kinds = new Set<string>();
+    for (let i = 0; i < 200; i++) kinds.add(planetParams(agent(`agente-${i}`, 0)).kind);
+    expect([...kinds].sort()).toEqual([...PLANET_KINDS].sort());
+  });
+
+  it('tamanho vem do modelo: haiku < sonnet < opus; desconhecido = médio', () => {
+    expect(planetRadius('haiku')).toBeLessThan(planetRadius('sonnet'));
+    expect(planetRadius('sonnet')).toBeLessThan(planetRadius('opus'));
+    expect(planetRadius(null)).toBe(planetRadius('sonnet'));
+    expect(planetRadius('fable')).toBe(planetRadius('sonnet'));
+    expect(planetParams(agent('x', 0, 'opus')).radius).toBe(MAX_PLANET_RADIUS);
+  });
+
+  it('o modelo muda o tamanho, mas não o tipo nem a órbita', () => {
+    const a = planetParams(agent('Explore', 3, 'haiku'));
+    const b = planetParams(agent('Explore', 3, 'opus'));
+    expect(a.kind).toBe(b.kind);
+    expect(a.orbitRadius).toBe(b.orbitRadius);
+    expect(a.inclination).toBe(b.inclination);
+    expect(a.radius).toBeLessThan(b.radius);
+  });
+
+  it('inclinação, anéis e rotação ficam nos limites', () => {
+    for (let i = 0; i < 300; i++) {
+      const p = planetParams(agent(`a${i}`, i % 12, (['haiku', 'sonnet', 'opus', null] as const)[i % 4]));
+      expect(Math.abs(p.inclination)).toBeLessThanOrEqual(MAX_INCLINATION);
+      expect(p.ringOuter).toBeLessThanOrEqual(planetExtent(p.radius));
+      expect(p.ringInner).toBeGreaterThan(p.radius);
+      expect(Math.abs(p.rotationPeriod)).toBeGreaterThanOrEqual(12);
+      expect(p.noiseSeed).toBeGreaterThanOrEqual(0);
+      expect(p.noiseSeed).toBeLessThan(1000);
+    }
+  });
+});
+
+describe('órbitas', () => {
+  it('a posição de um planeta depende só do próprio slot e seed', () => {
+    const before = planetParams(agent('backend', 4));
+    for (let i = 0; i < 20; i++) planetParams(agent(`outro-${i}`, i));
+    expect(planetParams(agent('backend', 4))).toEqual(before);
+  });
+
+  it('sistemas vizinhos nunca se tocam (pior caso: dois Opus com 8 luas)', () => {
+    const ext = planetExtent(MAX_PLANET_RADIUS);
+    for (let s = 0; s < 30; s++) {
+      // círculos concêntricos: a distância mínima entre pontos é a diferença de raios
+      expect(orbitRadius(s + 1) - orbitRadius(s)).toBeGreaterThan(2 * ext + 0.5);
+    }
+    expect(ORBIT_GAP).toBeGreaterThan(2 * ext);
+  });
+
+  it('a primeira órbita fica fora do disco de acreção', () => {
+    expect(orbitRadius(0) - planetExtent(MAX_PLANET_RADIUS)).toBeGreaterThan(BLACK_HOLE.diskOuter + 2);
+  });
+
+  it('segue Kepler: período ∝ r^1.5', () => {
+    expect(orbitalPeriod(orbitRadius(0) * 4) / orbitalPeriod(orbitRadius(0))).toBeCloseTo(8, 6);
+  });
+
+  it('orbitPosition fica no círculo e respeita a inclinação', () => {
+    for (let k = 0; k < 64; k++) {
+      const theta = (k / 64) * Math.PI * 2;
+      const [x, y, z] = orbitPosition(20, 0.15, 1.1, theta);
+      expect(Math.hypot(x, y, z)).toBeCloseTo(20, 9);
+      expect(Math.abs(y)).toBeLessThanOrEqual(20 * Math.sin(0.15) + 1e-9);
+    }
+    const [, y0] = orbitPosition(20, 0, 2, 1.3);
+    expect(y0).toBeCloseTo(0, 12);
+  });
+});
+
+describe('luas', () => {
+  it('órbitas das luas ficam fora do planeta e crescem com o índice', () => {
+    for (const R of [0.5, 0.75, 1]) {
+      expect(moonOrbitRadius(0, R)).toBeGreaterThan(R + MOON_SIZE);
+      for (let i = 1; i < MAX_MOONS; i++) expect(moonOrbitRadius(i, R)).toBeGreaterThan(moonOrbitRadius(i - 1, R));
+    }
+  });
+
+  it('moonOrbit é determinística pela seed da tarefa', () => {
+    expect(moonOrbit(3, 0.75, fnv1a32('t1'))).toEqual(moonOrbit(3, 0.75, fnv1a32('t1')));
+    expect(moonOrbit(3, 0.75, fnv1a32('t1')).radius).toBe(moonOrbitRadius(3, 0.75));
+  });
+
+  it('no máximo 8 visíveis; o excesso vira +N', () => {
+    const running = Array.from({ length: 11 }, (_, i) => task(`t${i}`, 1000 + i));
+    const { visible, overflow } = visibleMoons(running);
+    expect(visible).toHaveLength(MAX_MOONS);
+    expect(overflow).toBe(3);
+    expect(visible.map((t) => t.id)).toEqual(['t0', 't1', 't2', 't3', 't4', 't5', 't6', 't7']);
+  });
+
+  it('as luas visíveis são estáveis: uma nova não tira uma antiga da tela', () => {
+    const running = Array.from({ length: 8 }, (_, i) => task(`t${i}`, 1000 + i));
+    const before = visibleMoons(running).visible.map((t) => t.id);
+    const after = visibleMoons([task('nova', 5000), ...running]).visible.map((t) => t.id);
+    expect(after).toEqual(before);
+  });
+
+  it('sem tarefas: nenhuma lua, sem +N', () => {
+    expect(visibleMoons([])).toEqual({ visible: [], overflow: 0 });
+  });
+});
