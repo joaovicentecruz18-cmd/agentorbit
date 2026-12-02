@@ -91,14 +91,25 @@ Todos os 10 eventos pedidos existem. Outros relevantes, que ficam para depois: `
 
 ## A validar com payload real
 
-1. **Correlação lua ↔ tarefa:** a doc não diz se `SubagentStart.agent_id` é o mesmo valor de `tool_response.agentId` do `Agent`, nem como ligar ao `tool_use_id` do `PreToolUse(Agent)`. Plano: casar por `session_id` + `agent_type == subagent_type` + ordem (fila FIFO de chamadas `Agent` pendentes), e confirmar com `agentId` no `PostToolUse`.
-2. **Ordem dos eventos:** `PreToolUse(Agent)` chega antes de `SubagentStart`? Hooks async não têm ordem garantida → ordenar pelo `ts` gravado pelo próprio hook.
-3. **Grafia de `agent_type`:** igual a `subagent_type` (ex.: `Explore`, `general-purpose`, nomes customizados)?
-4. **Subagentes em segundo plano** (`status: "async_launched"`): `SubagentStop` chega depois do `PostToolUse(Agent)`.
-5. **`SessionEnd` + async:** o orçamento de 1,5 s se aplica a hooks async? (O hook já se limita a ~1 s.)
-6. **Forma exec no Windows:** `command` = caminho absoluto do `node.exe` + `args` = [script] funciona com espaços no caminho.
-7. **`model` em `SessionStart`:** com que frequência vem preenchido.
-8. **Backfill:** o formato dos transcripts `~/.claude/projects/<pasta>/<sessão>.jsonl` é interno e não documentado. Observado localmente (só nomes de campos): linhas `assistant` com `message.model` e blocos `tool_use` (`name: "Agent"`, `input.subagent_type`); subagentes em `<sessão>/subagents/agent-<id>.jsonl`. Tratar como frágil: falhar em silêncio e pular linhas desconhecidas.
+Validado em 02/12/2026 com o hook instalado de verdade: sessão no app desktop (Windows), 3 subagentes (2 `Explore` em paralelo + 1 `general-purpose` com `model: haiku`), 36 eventos.
+
+| # | Ponto | Resultado |
+|---|---|---|
+| 1 | `SubagentStart.agent_id` = `tool_response.agentId` do `Agent`? | **Confirmado.** Mesmo valor (ex.: `ab5492359a355a841`). A ligação lua ↔ chamada `Agent` usa esse id; o FIFO por `ts` fica só como reserva. Os 2 `Explore` paralelos casaram cada um com a sua descrição. |
+| 2 | Ordem `PreToolUse(Agent)` → `SubagentStart` | **Confirmado.** PreToolUse vem antes; o intervalo chegou a ~3 s (o modelo emite as chamadas em sequência e elas são lançadas juntas). Dentro da janela de 2 min. |
+| 3 | `agent_type` igual a `subagent_type` | **Confirmado** para `Explore` e `general-purpose` (mesma grafia). Tipos customizados: ainda não observado. |
+| 4 | Segundo plano (`async_launched`) | **Confirmado.** `PostToolUse(Agent)` chega ~20 ms depois do lançamento com `status: "async_launched"`; `SubagentStop` chega depois, ao terminar. Neste ambiente **todas** as chamadas `Agent` voltaram `async_launched`: o fim da lua vem do `SubagentStop`. |
+| 5 | Orçamento de 1,5 s do `SessionEnd` em hook async | Pendente: aparece quando uma sessão terminar. O hook já se limita a 1,5 s. |
+| 6 | Forma exec no Windows com espaços no caminho | **Confirmado.** `command` = `C:\Program Files\nodejs\node.exe` + `args` funciona. |
+| 7 | `model` no `SessionStart` | Pendente: a sessão de teste começou antes do install. |
+| 8 | Formato dos transcripts (backfill) | Pendente (não usado ainda). Interno e não documentado: linhas `assistant` com `message.model` e blocos `tool_use` (`name: "Agent"`, `input.subagent_type`); subagentes em `<sessão>/subagents/agent-<id>.jsonl`. Tratar como frágil. |
+
+Outras observações dos eventos reais:
+
+- Ferramentas dentro do subagente trazem `agent_id` e `agent_type`, como a doc diz.
+- `resolvedModel` do `Explore` veio `claude-opus-5-5` (herdou o modelo da sessão); o `general-purpose` com `model: "haiku"` veio `claude-haiku-5-5`. O tamanho do planeta usa o modelo mais recente do tipo.
+- Dentro de subagentes deste ambiente aparece a ferramenta `SubagentHandback` (entrega do relatório final).
+- O canário colocado nos prompts dos 3 subagentes não apareceu no spool nem no banco.
 
 ## Ambiente medido
 

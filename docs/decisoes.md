@@ -23,7 +23,7 @@ Plano aprovado em 02/12/2026. Fatos sobre hooks em `hooks-verificados.md`.
 | `node:sqlite` (Node 24, sem flag) com WAL e migrações por `user_version` | Embutido, sem compilar nada no Windows. |
 | Só o servidor escreve no banco; hook nunca abre o banco | Sem disputa de trava; hook rápido. |
 | Tarefa (lua) = `agent_id` do subagente | Id oficial presente em SubagentStart/Stop e em toda ferramenta chamada dentro do subagente. |
-| Ligação tarefa ↔ chamada `Agent`: primeiro pelo `agentId` da resposta; senão FIFO por (sessão, tipo) numa janela de 2 min | A doc não diz como correlacionar; ver "a validar" em `hooks-verificados.md`. |
+| Ligação tarefa ↔ chamada `Agent`: primeiro pelo `agentId` da resposta; senão FIFO por (sessão, tipo) numa janela de 2 min | Validado com eventos reais: `agentId` = `agent_id` do SubagentStart (ver `hooks-verificados.md`). |
 | Planeta criado só quando um subagente realmente roda (SubagentStart ou ferramenta com `agent_id`) | Chamada `Agent` com tipo inválido não pode criar planeta falso. |
 | Modelo: `resolvedModel` > `tool_input.model` > frontmatter do `.claude/agents/<tipo>.md` > desconhecido | Nunca chutar. |
 | Status da tarefa: running → completed / error / interrupted (sessão encerrada com tarefa aberta) | Falha da chamada `Agent` vira erro mesmo depois do SubagentStop. |
