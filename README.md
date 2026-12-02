@@ -55,7 +55,15 @@ Ao abrir pelo atalho:
 - ao fechar a janela, o servidor desliga uns 10 s depois, a menos que outra aba ainda esteja conectada. Com o servidor parado os hooks guardam os eventos no spool, e eles aparecem na próxima abertura;
 - se algo der errado (Node ausente, porta ocupada, interface não compilada), aparece um aviso. O registro fica em `~/.agentorbit/app.log` (só horários, porta e caminho do navegador).
 
-O `AgentOrbit.exe` precisa ficar na pasta do projeto. Se mover a pasta, rode `app-install` de novo. Para tirar o app: `.\agentorbit.cmd app-uninstall` (apaga o .exe, os atalhos e o perfil da janela; os dados e os hooks continuam). Outro navegador: aponte `AGENTORBIT_BROWSER` para o executável.
+Para o app abrir sozinho quando você entrar no Windows:
+
+```powershell
+.\agentorbit.cmd app-autostart on
+```
+
+Isso põe um atalho na pasta Inicializar do usuário (`shell:startup`), que aparece em Gerenciador de Tarefas → *Aplicativos de inicialização*. Para desligar: `.\agentorbit.cmd app-autostart off`.
+
+O `AgentOrbit.exe` precisa ficar na pasta do projeto. Se mover a pasta, rode `app-install` de novo (ele também atualiza a abertura automática, se estiver ligada). Para tirar o app: `.\agentorbit.cmd app-uninstall` (apaga o .exe, os atalhos, inclusive o da inicialização, e o perfil da janela; os dados e os hooks continuam). Outro navegador: aponte `AGENTORBIT_BROWSER` para o executável.
 
 ### Abrir o observatório sem o app
 
@@ -93,6 +101,7 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 | `drain` | grava no banco o que estiver no spool |
 | `app` | abre a janela do app (sobe o servidor se preciso e o desliga ao fechar) |
 | `app-install [--dry-run]` | cria o `AgentOrbit.exe` e os atalhos (Windows) |
+| `app-autostart on\|off [--dry-run]` | abre (ou não) o app ao entrar no Windows |
 | `app-uninstall [--dry-run]` | remove o `.exe`, os atalhos e o perfil da janela |
 
 `install`, `uninstall` e `status` aceitam `--settings <arquivo>` para usar outro `settings.json`.

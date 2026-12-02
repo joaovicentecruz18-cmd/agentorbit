@@ -27,6 +27,7 @@ Comandos:
   start       sobe o servidor (HTTP + WebSocket) em 127.0.0.1
   app         abre a janela do app (sobe o servidor se preciso e o encerra ao fechar)
   app-install   cria o AgentOrbit.exe e os atalhos na Área de Trabalho e no Menu Iniciar
+  app-autostart on|off   abre (ou não) o app ao entrar no Windows
   app-uninstall remove o AgentOrbit.exe, os atalhos e o perfil da janela
 
 Opções:
@@ -85,9 +86,13 @@ export async function main(argv: string[]): Promise<number> {
       return runAppCli({ port, paths: resolvePaths() });
     }
     case 'app-install':
+    case 'app-autostart':
     case 'app-uninstall': {
-      const { appInstall, appUninstall } = await import('./app-install.ts');
-      return command === 'app-install' ? appInstall({ dryRun: values['dry-run'] }) : appUninstall({ dryRun: values['dry-run'] });
+      const { appAutostart, appInstall, appUninstall } = await import('./app-install.ts');
+      const dryRun = values['dry-run'];
+      if (command === 'app-install') return appInstall({ dryRun });
+      if (command === 'app-autostart') return appAutostart({ mode: positionals[1], dryRun });
+      return appUninstall({ dryRun });
     }
     case 'drain': {
       const db = openDb(paths.db);

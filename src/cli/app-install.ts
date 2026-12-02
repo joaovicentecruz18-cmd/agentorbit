@@ -40,15 +40,36 @@ function powershell(script: string, env: Record<string, string> = {}): string {
   return Buffer.from(b64, 'base64').toString('utf8');
 }
 
-/** Caminhos dos atalhos: Área de Trabalho e Menu Iniciar do usuário (segue o OneDrive, se houver). */
-export function shortcutPaths(): { desktop: string; startMenu: string } {
-  const [desktop, programs] = powershell(`[Environment]::GetFolderPath('Desktop'); [Environment]::GetFolderPath('Programs')`).split('\n');
-  if (!desktop || !programs) throw new Error('não consegui descobrir a Área de Trabalho e o Menu Iniciar');
-  return { desktop: join(desktop, SHORTCUT_NAME), startMenu: join(programs, SHORTCUT_NAME) };
+/**
+ * Caminhos dos atalhos do usuário (seguem o OneDrive, se houver): Área de Trabalho, Menu Iniciar
+ * e a pasta Inicializar (abre ao entrar no Windows; aparece em Gerenciador de Tarefas > Inicializar).
+ */
+export function shortcutPaths(): { desktop: string; startMenu: string; startup: string } {
+  const [desktop, programs, startup] = powershell(
+    `[Environment]::GetFolderPath('Desktop'); [Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('Startup')`,
+  ).split('\n');
+  if (!desktop || !programs || !startup) throw new Error('não consegui descobrir a Área de Trabalho, o Menu Iniciar e a pasta Inicializar');
+  return { desktop: join(desktop, SHORTCUT_NAME), startMenu: join(programs, SHORTCUT_NAME), startup: join(startup, SHORTCUT_NAME) };
 }
 
 function shortcutTarget(lnk: string): string {
   return powershell(`(New-Object -ComObject WScript.Shell).CreateShortcut($env:AO_LNK).TargetPath`, { AO_LNK: lnk }).trim();
+}
+
+/** Cria (ou regrava) atalhos para o AgentOrbit.exe. "|" não pode aparecer em caminho do Windows. */
+function createShortcuts(links: string[]): void {
+  powershell(
+    `$ws = New-Object -ComObject WScript.Shell
+foreach ($p in ($env:AO_LNKS -split '\\|')) {
+  $s = $ws.CreateShortcut($p)
+  $s.TargetPath = $env:AO_EXE
+  $s.WorkingDirectory = $env:AO_DIR
+  $s.IconLocation = $env:AO_EXE + ',0'
+  $s.Description = $env:AO_DESC
+  $s.Save()
+}`,
+    { AO_LNKS: links.join('|'), AO_EXE: APP_EXE, AO_DIR: ROOT, AO_DESC: DESCRIPTION },
+  );
 }
 
 const samePath = (a: string, b: string) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
@@ -77,20 +98,55 @@ export function appInstall(opts: { dryRun: boolean }): number {
     console.error(`Falha ao compilar o AgentOrbit.exe:\n${(e.stdout || e.message).trim()}`);
     return 1;
   }
-  powershell(
-    `$ws = New-Object -ComObject WScript.Shell
-foreach ($p in @($env:AO_LNK1, $env:AO_LNK2)) {
-  $s = $ws.CreateShortcut($p)
-  $s.TargetPath = $env:AO_EXE
-  $s.WorkingDirectory = $env:AO_DIR
-  $s.IconLocation = $env:AO_EXE + ',0'
-  $s.Description = $env:AO_DESC
-  $s.Save()
-}`,
-    { AO_LNK1: links.desktop, AO_LNK2: links.startMenu, AO_EXE: APP_EXE, AO_DIR: ROOT, AO_DESC: DESCRIPTION },
-  );
-  console.log(`App instalado:\n  ${APP_EXE}\n  ${links.desktop}\n  ${links.startMenu}`);
+  // A abertura automática, se ligada, é regravada junto (a pasta do projeto pode ter mudado).
+  const autostart = existsSync(links.startup);
+  createShortcuts([links.desktop, links.startMenu, ...(autostart ? [links.startup] : [])]);
+  console.log(`App instalado:\n  ${APP_EXE}\n  ${links.desktop}\n  ${links.startMenu}${autostart ? `\n  ${links.startup}` : ''}`);
   console.log('Abra pelo atalho "AgentOrbit". Para fixar na barra de tarefas: botão direito no atalho do Menu Iniciar > Fixar na barra de tarefas.');
+  if (!autostart) console.log('Para abrir ao entrar no Windows: agentorbit app-autostart on');
+  return 0;
+}
+
+/** `app-autostart on|off`: atalho na pasta Inicializar do usuário (sem registro nem tarefa agendada). */
+export function appAutostart(opts: { mode: string | undefined; dryRun: boolean }): number {
+  if (opts.mode !== 'on' && opts.mode !== 'off') {
+    console.error('Uso: agentorbit app-autostart on|off [--dry-run]');
+    return 2;
+  }
+  if (process.platform !== 'win32') {
+    console.error('A abertura automática é só para Windows.');
+    return 1;
+  }
+  const { startup } = shortcutPaths();
+  const exists = existsSync(startup);
+  if (opts.mode === 'on') {
+    if (!existsSync(APP_EXE)) {
+      console.error('O AgentOrbit.exe ainda não existe. Rode antes: agentorbit app-install');
+      return 1;
+    }
+    if (opts.dryRun) {
+      console.log(`[dry-run] Criaria ${startup}\n[dry-run] Nada foi gravado.`);
+      return 0;
+    }
+    createShortcuts([startup]);
+    console.log(`Abertura automática ligada: ${startup}`);
+    console.log('O AgentOrbit abre quando você entrar no Windows. Para desligar: agentorbit app-autostart off');
+    return 0;
+  }
+  if (!exists) {
+    console.log('Nada a fazer: a abertura automática já está desligada.');
+    return 0;
+  }
+  if (!samePath(shortcutTarget(startup), APP_EXE)) {
+    console.log(`Mantido: ${startup} (aponta para outro programa).`);
+    return 0;
+  }
+  if (opts.dryRun) {
+    console.log(`[dry-run] Removeria ${startup}\n[dry-run] Nada foi apagado.`);
+    return 0;
+  }
+  rmSync(startup, { force: true });
+  console.log(`Abertura automática desligada (removido ${startup}).`);
   return 0;
 }
 
@@ -103,7 +159,7 @@ export function appUninstall(opts: { dryRun: boolean }): number {
   const profile = windowProfileDir();
   const remove: string[] = [];
   const skipped: string[] = [];
-  for (const lnk of [links.desktop, links.startMenu]) {
+  for (const lnk of [links.desktop, links.startMenu, links.startup]) {
     if (!existsSync(lnk)) continue;
     // Só apaga atalho que aponta para o nosso .exe (o usuário pode ter um AgentOrbit.lnk dele).
     if (samePath(shortcutTarget(lnk), APP_EXE)) remove.push(lnk);

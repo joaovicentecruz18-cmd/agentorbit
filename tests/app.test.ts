@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cscArgs, findCsc } from '../src/cli/app-install.ts';
+import { appAutostart, cscArgs, findCsc } from '../src/cli/app-install.ts';
 import { runApp, type AppOptions, type OwnedServer } from '../src/cli/app.ts';
 import { appWindowArgs, browserCandidates, findBrowser } from '../src/cli/browser.ts';
 import type { ProbeResult } from '../src/cli/probe.ts';
@@ -58,6 +58,12 @@ describe('findCsc', () => {
     expect(args).toContain('/codepage:65001');
     expect(args).toContain('/win32icon:C:\\a\\i.ico');
     expect(args.at(-1)).toBe('C:\\a\\l.cs');
+  });
+});
+
+describe('app-autostart', () => {
+  it('sem on/off: mostra o uso e não toca em nada', () => {
+    for (const mode of [undefined, 'ligar', 'ON ']) expect(appAutostart({ mode, dryRun: false })).toBe(2);
   });
 });
 
