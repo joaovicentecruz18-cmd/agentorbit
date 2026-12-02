@@ -38,9 +38,28 @@ O `install` acrescenta os hooks do AgentOrbit ao `~/.claude/settings.json` sem m
 
 Os hooks valem para sessões **novas** do Claude Code. Rodar `install` de novo não duplica nada. Os hooks apontam para `hook\agentorbit-hook.mjs` desta pasta: se mover a pasta, rode `install` de novo.
 
-### Abrir o observatório
+### App no PC (Windows)
 
-Dê dois cliques em **`AgentOrbit.bat`**: ele sobe o servidor numa janela minimizada chamada "AgentOrbit" e abre `http://127.0.0.1:4747`. Se o servidor já estiver no ar, só abre o navegador. Para parar, feche a janela "AgentOrbit".
+Uma vez só, na pasta do projeto:
+
+```powershell
+.\agentorbit.cmd app-install
+```
+
+Isso compila o `AgentOrbit.exe` (com o compilador do .NET Framework que já vem no Windows, sem instalar nada) e cria o atalho **AgentOrbit** na Área de Trabalho e no Menu Iniciar. Para fixar na barra de tarefas: botão direito no atalho do Menu Iniciar → *Fixar na barra de tarefas*. Use `--dry-run` para ver antes o que seria criado.
+
+Ao abrir pelo atalho:
+
+- se o servidor não estiver no ar, o app sobe o servidor, sem janela de console;
+- abre uma janela própria do Chrome (ou do Edge), sem abas nem barra de endereço e com perfil separado do seu navegador (`%LOCALAPPDATA%\AgentOrbit\janela`);
+- ao fechar a janela, o servidor desliga uns 10 s depois, a menos que outra aba ainda esteja conectada. Com o servidor parado os hooks guardam os eventos no spool, e eles aparecem na próxima abertura;
+- se algo der errado (Node ausente, porta ocupada, interface não compilada), aparece um aviso. O registro fica em `~/.agentorbit/app.log` (só horários, porta e caminho do navegador).
+
+O `AgentOrbit.exe` precisa ficar na pasta do projeto. Se mover a pasta, rode `app-install` de novo. Para tirar o app: `.\agentorbit.cmd app-uninstall` (apaga o .exe, os atalhos e o perfil da janela; os dados e os hooks continuam). Outro navegador: aponte `AGENTORBIT_BROWSER` para o executável.
+
+### Abrir o observatório sem o app
+
+Dê dois cliques em **`AgentOrbit.bat`**: ele sobe o servidor numa janela minimizada chamada "AgentOrbit" e abre `http://127.0.0.1:4747` no navegador padrão. Se o servidor já estiver no ar, só abre o navegador. Para parar, feche a janela "AgentOrbit".
 
 Pelo terminal:
 
@@ -72,6 +91,9 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 | `start --simulate [--profile carga]` | modo simulação (ver abaixo) |
 | `status` | servidor, hooks, spool e eventos por minuto |
 | `drain` | grava no banco o que estiver no spool |
+| `app` | abre a janela do app (sobe o servidor se preciso e o desliga ao fechar) |
+| `app-install [--dry-run]` | cria o `AgentOrbit.exe` e os atalhos (Windows) |
+| `app-uninstall [--dry-run]` | remove o `.exe`, os atalhos e o perfil da janela |
 
 `install`, `uninstall` e `status` aceitam `--settings <arquivo>` para usar outro `settings.json`.
 
@@ -127,7 +149,8 @@ Só para desenvolvimento e testes de desempenho:
 | A página abre em branco ou com aviso de interface ausente | Rode `npm run build` e reinicie o servidor. |
 | "Este navegador não conseguiu iniciar o WebGL 2" | Ative a aceleração de hardware do navegador ou atualize o driver de vídeo. |
 | FPS baixo | Deixe a qualidade em Automática ou use `?q=media` / `?q=baixa`. Abas em segundo plano ficam pausadas de propósito. |
-| Quero remover tudo | `uninstall` e depois apague `~/.agentorbit`. |
+| O atalho do app não abre nada ou mostra um aviso | Leia o aviso e o `~/.agentorbit/app.log`. Pelo terminal, `.\agentorbit.cmd app` mostra a mesma mensagem. |
+| Quero remover tudo | `app-uninstall`, `uninstall` e depois apague `~/.agentorbit`. |
 
 ## Desenvolvimento
 

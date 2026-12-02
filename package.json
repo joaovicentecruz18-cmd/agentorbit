@@ -17,7 +17,8 @@
     "aceite": "node scripts/aceite/run.ts",
     "aceite:fps": "node scripts/aceite/navegador.ts fps",
     "aceite:latencia": "node scripts/aceite/navegador.ts latencia",
-    "aceite:ab": "node scripts/aceite/ab-sessao.ts"
+    "aceite:ab": "node scripts/aceite/ab-sessao.ts",
+    "icone": "node scripts/icone.ts"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",

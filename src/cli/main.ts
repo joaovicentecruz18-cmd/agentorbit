@@ -1,7 +1,6 @@
-// CLI do AgentOrbit: agentorbit install | uninstall | start | status | drain
+// CLI do AgentOrbit: agentorbit install | uninstall | start | status | drain | app | app-install | app-uninstall
 // Opções: --dry-run, --port <n>, --simulate, --profile, --dev, --settings <caminho> (padrão ~/.claude/settings.json)
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import http from 'node:http';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -10,6 +9,7 @@ import { openDb } from '../core/db.ts';
 import { resolvePaths } from '../core/paths.ts';
 import { drainSpool, spoolStats } from '../core/spool.ts';
 import { install, uninstall } from './install.ts';
+import { ping, probe } from './probe.ts';
 import { isOurHandler, isObject, parseSettings } from './settings.ts';
 
 export const HOOK_PATH = resolve(import.meta.dirname, '../../hook/agentorbit-hook.mjs');
@@ -25,6 +25,9 @@ Comandos:
   status      servidor, hooks, spool e eventos por minuto
   drain       grava no banco os eventos guardados no spool
   start       sobe o servidor (HTTP + WebSocket) em 127.0.0.1
+  app         abre a janela do app (sobe o servidor se preciso e o encerra ao fechar)
+  app-install   cria o AgentOrbit.exe e os atalhos na Área de Trabalho e no Menu Iniciar
+  app-uninstall remove o AgentOrbit.exe, os atalhos e o perfil da janela
 
 Opções:
   --dry-run          mostra o diff sem gravar nada
@@ -77,6 +80,15 @@ export async function main(argv: string[]): Promise<number> {
       return start({ port, simulate: values.simulate, dev: values.dev, profile: values.profile, paths });
     case 'status':
       return status(settingsPath, port, paths);
+    case 'app': {
+      const { runAppCli } = await import('./app.ts');
+      return runAppCli({ port, paths: resolvePaths() });
+    }
+    case 'app-install':
+    case 'app-uninstall': {
+      const { appInstall, appUninstall } = await import('./app-install.ts');
+      return command === 'app-install' ? appInstall({ dryRun: values['dry-run'] }) : appUninstall({ dryRun: values['dry-run'] });
+    }
     case 'drain': {
       const db = openDb(paths.db);
       try {
@@ -157,27 +169,6 @@ export function checkHooks(settingsPath: string): HookCheck {
   return res;
 }
 
-async function probe(port: number): Promise<'agentorbit' | 'other' | 'free'> {
-  return new Promise((done) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 1000 }, (res) => {
-      let body = '';
-      res.on('data', (d) => (body += d));
-      res.on('end', () => {
-        try {
-          done((JSON.parse(body) as { app?: unknown }).app === 'agentorbit' ? 'agentorbit' : 'other');
-        } catch {
-          done('other');
-        }
-      });
-    });
-    req.on('timeout', () => {
-      req.destroy();
-      done('other');
-    });
-    req.on('error', (err) => done((err as NodeJS.ErrnoException).code === 'ECONNREFUSED' ? 'free' : 'other'));
-  });
-}
-
 type StartOptions = { port: number; simulate: boolean; dev: boolean; profile: string | undefined; paths: ReturnType<typeof resolvePaths> };
 
 async function start(o: StartOptions): Promise<number> {
@@ -223,17 +214,6 @@ async function start(o: StartOptions): Promise<number> {
   });
   await server.close();
   return 0;
-}
-
-function ping(port: number): Promise<boolean> {
-  return new Promise((done) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 300 }, (res) => {
-      res.resume();
-      done(res.statusCode === 200);
-    });
-    req.on('timeout', () => req.destroy());
-    req.on('error', () => done(false));
-  });
 }
 
 async function status(settingsPath: string, port: number, paths: ReturnType<typeof resolvePaths>): Promise<number> {

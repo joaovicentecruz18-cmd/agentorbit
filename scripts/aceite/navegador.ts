@@ -14,19 +14,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { browserCandidates } from '../../src/cli/browser.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const CLI = path.join(ROOT, 'src/cli/main.ts');
 const HOOK = path.join(ROOT, 'hook/agentorbit-hook.mjs');
 const OUT = path.join(ROOT, 'docs/aceite');
-
-const BROWSERS = [
-  path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
-  path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
-  path.join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
-  path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
-  path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Microsoft/Edge/Application/msedge.exe'),
-];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -121,7 +114,7 @@ function connectCdp(wsUrl: string): Promise<Cdp> {
 type Browser = { exe: string; version: string; page: Cdp; evaluate: <T>(expr: string) => Promise<T>; close: () => Promise<void> };
 
 export async function launchBrowser(url: string, windowed: boolean): Promise<Browser> {
-  const exe = BROWSERS.find((p) => existsSync(p));
+  const exe = browserCandidates().find((p) => existsSync(p));
   if (!exe) throw new Error('Chrome/Edge não encontrado');
   const profile = mkdtempSync(path.join(os.tmpdir(), 'agentorbit-chrome-'));
   const args = [
