@@ -1,0 +1,119 @@
+// Contrato entre servidor e navegador (HTTP + WebSocket). Só tipos e constantes:
+// importado pelo servidor e pela interface web.
+import type { TaskStatus } from '../core/state-machine.ts';
+
+export const PROTOCOL_VERSION = 1;
+export const DEFAULT_PORT = 4747;
+
+/** Planeta = tipo de subagente. */
+export type AgentView = {
+  name: string;
+  /** Família do modelo; null = desconhecido. */
+  model: 'haiku' | 'sonnet' | 'opus' | 'fable' | null;
+  modelSource: string | null;
+  seed: number;
+  /** Ordem de chegada; define a órbita e nunca muda. */
+  orbitSlot: number;
+  firstSeen: number;
+  lastSeen: number;
+  lastErrorAt: number | null;
+  totalTasks: number;
+  totalErrors: number;
+  /** Tarefas em execução agora. */
+  running: number;
+  /** Último evento de qualquer tarefa deste tipo (para "ocioso"). */
+  lastEventAt: number;
+};
+
+/** Lua = uma execução de subagente. */
+export type TaskView = {
+  id: string;
+  sessionId: string;
+  agent: string;
+  project: string | null;
+  description: string | null;
+  model: string | null;
+  status: TaskStatus;
+  startedAt: number;
+  endedAt: number | null;
+  durationMs: number | null;
+  toolCalls: number;
+  lastEventAt: number;
+  /** Ação atual (última ferramenta iniciada), para o tooltip. */
+  lastTool: string | null;
+  lastTarget: string | null;
+};
+
+export type SessionView = {
+  id: string;
+  project: string | null;
+  model: string | null;
+  startedAt: number;
+  endedAt: number | null;
+  endReason: string | null;
+  lastEventAt: number;
+};
+
+/** Linha do feed de atividades. */
+export type FeedEvent = {
+  uid: string;
+  ts: number;
+  receivedAt: number;
+  sessionId: string;
+  project: string | null;
+  /** null = agente principal (buraco negro). */
+  agent: string | null;
+  taskId: string | null;
+  kind: string;
+  tool: string | null;
+  target: string | null;
+  detail: string | null;
+  status: string | null;
+  durationMs: number | null;
+};
+
+/** Parâmetros que a interface usa para derivar estados (ver state-machine.ts). */
+export type ClientConfig = {
+  idleAfterMs: number;
+  errorFlashMs: number;
+  strict: boolean;
+  maxMoonsPerPlanet: number;
+};
+
+export type Snapshot = {
+  serverTime: number;
+  simulate: boolean;
+  config: ClientConfig;
+  agents: AgentView[];
+  /** Tarefas em execução + últimas concluídas (histórico). */
+  tasks: TaskView[];
+  sessions: SessionView[];
+  /** Eventos mais recentes, do mais antigo ao mais novo. */
+  feed: FeedEvent[];
+  projects: string[];
+  /** Eventos nos últimos 60 s. */
+  eventsPerMin: number;
+};
+
+export type ServerMessage =
+  | { type: 'hello'; protocol: typeof PROTOCOL_VERSION; snapshot: Snapshot }
+  /** Um evento novo e as linhas que ele mudou. replay = veio do spool (atrasado). */
+  | { type: 'event'; event: FeedEvent; replay: boolean; agents: AgentView[]; tasks: TaskView[]; sessions: SessionView[] }
+  /** Mudanças sem evento novo (ex.: tarefa abandonada marcada como interrompida). */
+  | { type: 'update'; agents: AgentView[]; tasks: TaskView[] }
+  | { type: 'stats'; serverTime: number; eventsPerMin: number };
+
+export type ClientMessage =
+  /** Evento desenhado na tela: mede a latência ponta a ponta. */
+  | { type: 'ack'; uid: string; renderedAt: number }
+  | { type: 'ping'; t: number };
+
+export type LatencyStats = {
+  count: number;
+  /** ts do hook → servidor recebeu. */
+  hookToServer: { p50: number; p95: number } | null;
+  /** servidor recebeu → navegador desenhou. */
+  serverToRender: { p50: number; p95: number } | null;
+  /** ts do hook → navegador desenhou. */
+  total: { p50: number; p95: number } | null;
+};

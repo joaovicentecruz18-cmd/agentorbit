@@ -1,5 +1,5 @@
-// CLI do AgentOrbit: agentorbit install | uninstall | status | drain
-// Opções: --dry-run, --port <n>, --simulate, --settings <caminho> (padrão ~/.claude/settings.json)
+// CLI do AgentOrbit: agentorbit install | uninstall | start | status | drain
+// Opções: --dry-run, --port <n>, --simulate, --profile, --dev, --settings <caminho> (padrão ~/.claude/settings.json)
 import { existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { homedir } from 'node:os';
@@ -24,11 +24,14 @@ Comandos:
   uninstall   remove os hooks e restaura o settings.json original
   status      servidor, hooks, spool e eventos por minuto
   drain       grava no banco os eventos guardados no spool
+  start       sobe o servidor (HTTP + WebSocket) em 127.0.0.1
 
 Opções:
   --dry-run          mostra o diff sem gravar nada
   --port <n>         porta do servidor (padrão 4747)
   --simulate         usa o banco de simulação (~/.agentorbit/simulate.db)
+  --profile <p>      perfil do simulador: normal | carga (só com --simulate)
+  --dev              (start) aceita o servidor de desenvolvimento do Vite (porta 5173)
   --settings <arq>   settings.json alternativo (padrão ~/.claude/settings.json)
 `;
 
@@ -40,6 +43,8 @@ export async function main(argv: string[]): Promise<number> {
       'dry-run': { type: 'boolean', default: false },
       simulate: { type: 'boolean', default: false },
       port: { type: 'string' },
+      dev: { type: 'boolean', default: false },
+      profile: { type: 'string' },
       settings: { type: 'string' },
       help: { type: 'boolean', short: 'h', default: false },
     },
@@ -68,6 +73,8 @@ export async function main(argv: string[]): Promise<number> {
       if (r.restoredFrom) console.log(`Restaurado byte a byte de: ${r.restoredFrom}`);
       return code;
     }
+    case 'start':
+      return start({ port, simulate: values.simulate, dev: values.dev, profile: values.profile, paths });
     case 'status':
       return status(settingsPath, port, paths);
     case 'drain': {
@@ -146,6 +153,73 @@ export function checkHooks(settingsPath: string): HookCheck {
     if (!args.some((a) => typeof a === 'string' && existsSync(a))) res.hookOk = false;
   }
   return res;
+}
+
+async function probe(port: number): Promise<'agentorbit' | 'other' | 'free'> {
+  return new Promise((done) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 1000 }, (res) => {
+      let body = '';
+      res.on('data', (d) => (body += d));
+      res.on('end', () => {
+        try {
+          done((JSON.parse(body) as { app?: unknown }).app === 'agentorbit' ? 'agentorbit' : 'other');
+        } catch {
+          done('other');
+        }
+      });
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      done('other');
+    });
+    req.on('error', (err) => done((err as NodeJS.ErrnoException).code === 'ECONNREFUSED' ? 'free' : 'other'));
+  });
+}
+
+type StartOptions = { port: number; simulate: boolean; dev: boolean; profile: string | undefined; paths: ReturnType<typeof resolvePaths> };
+
+async function start(o: StartOptions): Promise<number> {
+  const url = `http://127.0.0.1:${o.port}`;
+  const found = await probe(o.port);
+  if (found === 'agentorbit') {
+    console.log(`AgentOrbit já está rodando em ${url}`);
+    return 0;
+  }
+  if (found === 'other') {
+    console.error(`A porta ${o.port} está ocupada por outro programa. Use --port <n> ou libere a porta.`);
+    return 1;
+  }
+  if (o.profile !== undefined && o.profile !== 'normal' && o.profile !== 'carga') {
+    console.error(`Perfil inválido: ${o.profile} (use normal ou carga)`);
+    return 2;
+  }
+  // Import dinâmico: os outros comandos não precisam carregar o Fastify.
+  const { loadConfig } = await import('../server/config.ts');
+  const { createServer } = await import('../server/server.ts');
+  const server = createServer({
+    paths: o.paths,
+    port: o.port,
+    simulate: o.simulate,
+    config: loadConfig(o.paths.config),
+    devOrigins: o.dev ? ['http://127.0.0.1:5173', 'http://localhost:5173'] : undefined,
+    simProfile: o.profile as 'normal' | 'carga' | undefined,
+  });
+  try {
+    await server.listen();
+  } catch (err) {
+    await server.close();
+    console.error((err as NodeJS.ErrnoException).code === 'EADDRINUSE' ? `A porta ${o.port} está ocupada por outro programa.` : `Falha ao subir o servidor: ${(err as Error).message}`);
+    return 1;
+  }
+  console.log(`AgentOrbit rodando em ${url}`);
+  if (o.simulate) console.log('MODO SIMULAÇÃO — banco separado');
+  await new Promise<void>((done) => {
+    const stop = () => done();
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+  });
+  await server.close();
+  return 0;
 }
 
 function ping(port: number): Promise<boolean> {

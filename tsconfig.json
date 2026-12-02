@@ -17,5 +17,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["hook", "src/core", "src/cli", "src/server", "tests"]
+  "include": ["hook", "src/core", "src/cli", "src/server", "src/shared", "tests"]
 }

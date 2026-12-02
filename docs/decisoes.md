@@ -45,3 +45,20 @@ Plano aprovado em 02/12/2026. Fatos sobre hooks em `hooks-verificados.md`.
 | Pares provisórios (sem `agentId` e sem resultado) são refeitos por ordem de `ts` a cada evento do grupo | SubagentStart de dois subagentes do mesmo tipo pode chegar fora de ordem. |
 | `drain` na CLI | Até a etapa 2 não há servidor: os eventos ficam no spool e entram no banco por este comando. |
 | `~/.claude/settings.json` não existe nesta máquina (02/12/2026) | `install` cria o arquivo só com os hooks; `uninstall` o apaga (volta ao estado original). |
+
+## Etapa 2 — servidor e stream
+
+| Decisão | Por quê |
+|---|---|
+| Fastify em 127.0.0.1; todo request precisa de `Host` = `127.0.0.1:<porta>` ou `localhost:<porta>` | Bloqueia DNS rebinding (um site externo apontando o próprio domínio para 127.0.0.1). |
+| `/ingest` recusa qualquer request com `Origin`, sem `X-AgentOrbit: 1` ou sem `application/json`; limite de 64 KB | O hook nunca manda `Origin`; navegador sempre manda. Sem CORS, o preflight não libera nada. |
+| `/stream` só aceita `Origin` do próprio servidor (mais o Vite com `--dev`); recusa destrói o socket | Impede outra página de ler o stream (cross-site WebSocket hijacking). |
+| CSP `default-src 'self'` + `nosniff`, `no-referrer`, `DENY` | A interface só carrega código próprio. |
+| Protocolo: `hello` com snapshot completo, depois `event` só com as linhas que mudaram; `stats` a cada 1 s; `update` do reaper | O cliente reconecta e se recompõe só com o snapshot. Contrato em `src/shared/protocol.ts`. |
+| Estado visual (ativo/ocioso/erro) derivado no navegador com `state-machine.ts` | Depende do relógio; o servidor manda os tempos e os limites (`ClientConfig`). |
+| Spool drenado ao subir e a cada 2 s, transmitido como `replay` | Eventos atrasados não contam na latência e a cena pode tratá-los sem animação em massa. |
+| Tarefa sem eventos por 60 min (`staleTaskMs`) vira `interrupted` (checagem a cada 60 s) | Processo do Claude Code morto não deixa lua girando para sempre. |
+| `--simulate`: banco `simulate.db`, `/ingest` responde 503 | O hook guarda os eventos reais no spool para o servidor real; os bancos nunca se misturam. |
+| Perfil `carga` do simulador: 10 planetas, ~30 luas, ~48 eventos/s | Mede a cena, não o banco (ritmo real do Claude Code é bem menor). |
+| CLI importa o servidor só no `start` | `status`, `drain` e `install` não carregam o Fastify. |
+| Página provisória em `/` até existir `dist/` | Mostra conexão e feed reais enquanto a cena 3D não existe (etapa 3). |
