@@ -1,0 +1,36 @@
+{
+  "criterio": "≥ 60 FPS médios em alta com 10 planetas e ~30 luas (perfil carga), 1% mais lento ≥ 50 FPS",
+  "ok": true,
+  "data": "2026-12-02T22:03:28.123Z",
+  "navegador": "Chrome/158.0.8127.107",
+  "maquina": {
+    "os": "Windows_NT 10.0.26200",
+    "cpu": "AMD Ryzen 7 5800X 8-Core Processor             ",
+    "node": "v24.16.0"
+  },
+  "resultado": {
+    "state": "pronto",
+    "seconds": 60,
+    "frames": 9891,
+    "avgFps": 164.8,
+    "p1LowFps": 160.5,
+    "p99FrameMs": 6.2,
+    "maxFrameMs": 7.69999999999709,
+    "slowFrames": 0,
+    "cpuAvgMs": 1.396653517373837,
+    "cpuP99Ms": 3.399999994042446,
+    "level": "alta",
+    "mode": "alta",
+    "width": 2560,
+    "height": 1440,
+    "dpr": 1,
+    "planets": 10,
+    "moons": 30,
+    "minPlanets": 10,
+    "minMoons": 27,
+    "drawCalls": 102,
+    "triangles": 94004,
+    "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+  }
+}

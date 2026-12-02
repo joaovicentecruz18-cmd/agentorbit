@@ -13,7 +13,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p src/web/tsconfig.json",
     "dev": "vite",
     "build": "vite build",
-    "cli": "node src/cli/main.ts"
+    "cli": "node src/cli/main.ts",
+    "aceite": "node scripts/aceite/run.ts",
+    "aceite:fps": "node scripts/aceite/navegador.ts fps",
+    "aceite:latencia": "node scripts/aceite/navegador.ts latencia",
+    "aceite:ab": "node scripts/aceite/ab-sessao.ts"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",

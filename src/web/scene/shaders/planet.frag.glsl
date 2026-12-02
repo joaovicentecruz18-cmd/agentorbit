@@ -35,12 +35,18 @@ float vnoise(vec3 x) {
     f.z);
 }
 
+// Oitavas cuja frequência passa de ~1 pixel somem aos poucos (vira a média 0.5): sem aliasing.
 float fbm(vec3 p) {
+  vec3 d = fwidth(p);
+  float fw = max(d.x, max(d.y, d.z));
   float a = 0.5;
   float s = 0.0;
+  float freq = 1.0;
   for (int i = 0; i < 6; i++) {
     if (float(i) >= uOctaves) break;
-    s += a * vnoise(p);
+    float w = 1.0 - smoothstep(0.25, 0.6, freq * fw);
+    s += a * mix(0.5, vnoise(p), w);
+    freq *= 2.03;
     p = p * 2.03 + vec3(11.3, 7.1, 3.7);
     a *= 0.5;
   }
@@ -75,18 +81,24 @@ void main() {
     vec3 base = mix(uC0, uC1, fbm(q * 3.0));
     float snow = smoothstep(0.5, 0.75, fbm(q * 2.0 + 1.0));
     float n2 = fbm(q * 5.0 + 7.0);
-    float ridge = 1.0 - smoothstep(0.0, 0.035, abs(n2 - 0.5));
+    float e2 = 0.05 + 1.5 * fwidth(n2);
+    float ridge = (1.0 - smoothstep(0.0, e2, abs(n2 - 0.5))) * (0.05 / e2 * 0.5 + 0.5);
     albedo = mix(base, uC2, snow * 0.7);
     albedo = mix(albedo, uC1 * 0.55, ridge * 0.7);
   } else {
     // vulcânico: crosta escura com lava emissiva nas rachaduras
     vec3 crust = mix(uC1, uC0, fbm(q * 4.0));
     float n2 = fbm(q * 3.2 + 5.0);
-    float crack = 1.0 - smoothstep(0.0, 0.045, abs(n2 - 0.5));
+    float e2 = 0.07 + 1.5 * fwidth(n2);
+    float crack = 1.0 - smoothstep(0.0, e2, abs(n2 - 0.5));
     float n3 = fbm(q * 8.0 + 2.0);
-    crack = max(crack, (1.0 - smoothstep(0.0, 0.03, abs(n3 - 0.5))) * 0.5);
+    float e3 = 0.05 + 1.5 * fwidth(n3);
+    // fina e fraca demais para o tamanho na tela: some em vez de piscar
+    float k3 = 1.0 - smoothstep(0.1, 0.25, fwidth(n3));
+    crack = max(crack, (1.0 - smoothstep(0.0, e3, abs(n3 - 0.5))) * 0.45 * k3);
+    crack *= 0.5 + 0.5 * (0.07 / e2);
     albedo = crust;
-    emit = uC2 * crack * (1.2 + 0.3 * uPulse * sin(uTime * 1.5 + n2 * 20.0));
+    emit = uC2 * crack * (0.95 + 0.3 * uPulse * sin(uTime * 1.5 + n2 * 20.0));
   }
 
   vec3 N = normalize(vNormalW);

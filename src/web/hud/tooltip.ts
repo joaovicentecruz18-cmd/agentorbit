@@ -77,6 +77,9 @@ export function createTooltip(store: Store): Tooltip {
     let top = y + MARGIN;
     if (left + w > innerWidth - 4) left = Math.max(4, x - MARGIN - w);
     if (top + hh > innerHeight - 4) top = Math.max(4, y - MARGIN - hh);
+    // nunca sai da tela, nem em janelas muito pequenas
+    left = Math.min(Math.max(4, left), Math.max(4, innerWidth - w - 4));
+    top = Math.min(Math.max(4, top), Math.max(4, innerHeight - hh - 4));
     el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 

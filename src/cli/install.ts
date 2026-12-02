@@ -12,6 +12,7 @@ import {
   parseSettings,
   serializeSettings,
   unmerge,
+  withoutEmptyHooks,
   type JsonObject,
   type TextFormat,
 } from './settings.ts';
@@ -193,14 +194,19 @@ export function uninstall(opts: UninstallOptions): UninstallResult {
     return { status: 'not-installed', before: cur.value, after: cur.value, diff: '' };
   }
 
-  const match = listBackups(opts.backupsDir, opts.settingsPath).find((b) => {
+  // Backup cujo conteúdo é o atual sem os nossos hooks. Primeiro a igualdade exata; depois ignorando
+  // contêineres de hooks vazios que o usuário tinha e o unmerge não tem como saber (ver withoutEmptyHooks).
+  const parsedBackups = listBackups(opts.backupsDir, opts.settingsPath).flatMap((b) => {
     try {
-      const v = b.meta.existed ? parseSettings(b.bytes.toString('utf8')).value : {};
-      return deepEqual(v, stripped);
+      return [{ b, v: b.meta.existed ? parseSettings(b.bytes.toString('utf8')).value : {} }];
     } catch {
-      return false;
+      return [];
     }
   });
+  const loose = withoutEmptyHooks(stripped);
+  const match = (
+    parsedBackups.find(({ v }) => deepEqual(v, stripped)) ?? parsedBackups.find(({ v }) => deepEqual(withoutEmptyHooks(v), loose))
+  )?.b;
   const after = match ? (match.meta.existed ? parseSettings(match.bytes.toString('utf8')).value : {}) : stripped;
   const result: UninstallResult = {
     status: 'uninstalled',

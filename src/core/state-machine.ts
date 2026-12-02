@@ -21,7 +21,24 @@ function isCut(signal: TaskSignal): boolean {
   return signal === 'interrupt' || signal === 'session_end' || signal === 'stale';
 }
 
-export function nextTaskStatus(current: TaskStatus | undefined, signal: TaskSignal): TaskStatus {
+/** Contexto opcional: permite que um novo start reabra uma tarefa terminada. */
+export type TaskSignalContext = {
+  /** ts do evento que gerou o sinal. */
+  ts: number;
+  /** ended_at atual da tarefa (null = sem fim registrado). */
+  endedAt: number | null;
+};
+
+/**
+ * Um start só reabre tarefa terminada se vier DEPOIS do fim (ts > endedAt): o app
+ * desktop reaproveita o mesmo agent_id quando o subagente é retomado (SendMessage).
+ * Start atrasado/fora de ordem (ts <= endedAt) não reabre. Sem contexto, nunca reabre.
+ */
+function reopens(signal: TaskSignal, ctx: TaskSignalContext | undefined): boolean {
+  return signal === 'start' && ctx !== undefined && ctx.endedAt !== null && ctx.ts > ctx.endedAt;
+}
+
+export function nextTaskStatus(current: TaskStatus | undefined, signal: TaskSignal, ctx?: TaskSignalContext): TaskStatus {
   switch (current) {
     case undefined:
     case 'running':
@@ -30,15 +47,17 @@ export function nextTaskStatus(current: TaskStatus | undefined, signal: TaskSign
       if (isCut(signal)) return 'interrupted';
       return 'running';
     case 'completed':
+      if (reopens(signal, ctx)) return 'running';
       // O resultado final da chamada Agent prevalece sobre o SubagentStop.
       return signal === 'fail' ? 'error' : 'completed';
     case 'interrupted':
+      if (reopens(signal, ctx)) return 'running';
       // Eventos async chegam fora de ordem: um fim real corrige a interrupção.
       if (signal === 'stop') return 'completed';
       if (signal === 'fail') return 'error';
       return 'interrupted';
     case 'error':
-      return 'error';
+      return reopens(signal, ctx) ? 'running' : 'error';
   }
 }
 

@@ -148,6 +148,23 @@ export function unmerge(settings: JsonObject): JsonObject {
   return out;
 }
 
+/**
+ * Forma comparável para achar o backup no uninstall: tira listas de eventos vazias e um "hooks" vazio.
+ * O unmerge apaga esses contêineres quando ficam vazios, mas o usuário pode tê-los tido antes do install
+ * (ex.: "PostToolUse": [] ou "hooks": {}); sem isso o backup certo não seria reconhecido.
+ */
+export function withoutEmptyHooks(settings: JsonObject): JsonObject {
+  if (!isObject(settings.hooks)) return settings;
+  const out = structuredClone(settings);
+  const hooks = out.hooks as JsonObject;
+  for (const event of Object.keys(hooks)) {
+    const groups = hooks[event];
+    if (Array.isArray(groups) && groups.length === 0) delete hooks[event];
+  }
+  if (Object.keys(hooks).length === 0) delete out.hooks;
+  return out;
+}
+
 // ---------------------------------------------------------------- formato
 
 export interface ParsedSettings {

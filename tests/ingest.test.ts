@@ -27,6 +27,52 @@ const spawnEnd = (toolUseId: string, type: string, ts: number, extra = {}) =>
 const subStart = (agentId: string, type: string, ts: number, extra = {}) => ev('subagent_start', { agentId, agentType: type, ts, ...extra });
 const subStop = (agentId: string, type: string, ts: number) => ev('subagent_stop', { agentId, agentType: type, ts });
 
+describe('subagente retomado (mesmo agent_id)', () => {
+  it('start depois do stop reabre a lua sem contar outra tarefa', () => {
+    applyEvent(db, subStart('A1', 'Explore', 1000));
+    applyEvent(db, subStop('A1', 'Explore', 2000));
+    expect(task('A1')).toMatchObject({ status: 'completed', ended_at: 2000, duration_ms: 1000 });
+    applyEvent(db, subStart('A1', 'Explore', 3000));
+    expect(task('A1')).toMatchObject({ status: 'running', ended_at: null, duration_ms: null, started_at: 1000 });
+    expect(agent('Explore')).toMatchObject({ total_tasks: 1, total_errors: 0 });
+    applyEvent(db, subStop('A1', 'Explore', 4000));
+    expect(task('A1')).toMatchObject({ status: 'completed', ended_at: 4000, duration_ms: 3000 });
+    expect(count('tasks')).toBe(1);
+    expect(agent('Explore').total_tasks).toBe(1);
+  });
+
+  it('start atrasado (ts anterior ao fim) não reabre', () => {
+    applyEvent(db, subStop('A1', 'Explore', 2000));
+    applyEvent(db, subStart('A1', 'Explore', 1500));
+    expect(task('A1')).toMatchObject({ status: 'completed', ended_at: 2000 });
+  });
+
+  it('reabrir tarefa com erro tira o erro do total; novo erro volta a contar', () => {
+    applyEvent(db, spawnStart('U1', 'Explore', 1000));
+    applyEvent(db, subStart('A1', 'Explore', 1010));
+    applyEvent(db, ev('tool_error', { tool: 'Agent', toolUseId: 'U1', subagentType: 'Explore', ts: 2000 }));
+    expect(task('A1').status).toBe('error');
+    expect(agent('Explore').total_errors).toBe(1);
+    applyEvent(db, subStart('A1', 'Explore', 3000));
+    expect(task('A1').status).toBe('running');
+    expect(agent('Explore')).toMatchObject({ total_errors: 0, total_tasks: 1 });
+    expect(agent('Explore').last_error_at).toBe(2000); // histórico do erro permanece
+    applyEvent(db, ev('session_end', { ts: 4000 }));
+    expect(task('A1').status).toBe('interrupted');
+    expect(agent('Explore').total_errors).toBe(1);
+  });
+
+  it('reenvio do mesmo start (duplicata) não reabre de novo', () => {
+    applyEvent(db, subStart('A1', 'Explore', 1000));
+    applyEvent(db, subStop('A1', 'Explore', 2000));
+    const again = subStart('A1', 'Explore', 3000);
+    applyEvent(db, again);
+    applyEvent(db, subStop('A1', 'Explore', 3500));
+    expect(applyEvent(db, again)?.duplicate).toBe(true);
+    expect(task('A1').status).toBe('completed');
+  });
+});
+
 describe('ciclo de uma tarefa', () => {
   it('chamada Agent → subagente trabalha → termina', () => {
     applyEvent(db, ev('session_start', { ts: 900, source: 'startup' }));

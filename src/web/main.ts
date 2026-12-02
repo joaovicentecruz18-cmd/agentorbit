@@ -1,6 +1,7 @@
 // Entrada da interface: conecta o stream, monta a cena e liga os atalhos.
 // Atalhos: espaço pausa, H esconde o HUD, 1–9 focam planetas, Esc visão geral, F mostra FPS.
 // Qualidade: ?q=alta|media|baixa|auto sobrepõe a preferência salva (aba Ajustes do HUD).
+import { startBench } from './bench.ts';
 import { postConfig } from './hud/api.ts';
 import { createHud } from './hud/index.ts';
 import { loadPrefs, savePrefs, type Prefs } from './hud/prefs.ts';
@@ -139,5 +140,9 @@ reducedMotionQuery.addEventListener('change', () => location.reload());
 
 // ?debug expõe os objetos no console (medição de FPS e diagnóstico na etapa 5).
 if (new URLSearchParams(location.search).has('debug')) Object.assign(window, { agentorbit: { world, system, store } });
+
+// ?bench=60 mede o FPS por 60 s depois que a carga aparece (scripts/aceite/navegador.ts).
+const params = new URLSearchParams(location.search);
+if (params.has('bench')) startBench(world, store, params);
 
 world.start();

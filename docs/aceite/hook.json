@@ -1,0 +1,397 @@
+{
+  "name": "hook",
+  "critério": "Hook sem atraso perceptível; servidor desligado/travado não gera erro e o spool não perde nem duplica",
+  "ok": true,
+  "checks": [
+    {
+      "name": "(a) todos os eventos chegaram ao banco, nada no spool",
+      "ok": true,
+      "detail": "banco 60/60, spool 0"
+    },
+    {
+      "name": "(a) p95 < 500 ms",
+      "ok": true,
+      "detail": "160.1 ms"
+    },
+    {
+      "name": "(a) saída sempre 0",
+      "ok": true,
+      "detail": "[0]"
+    },
+    {
+      "name": "(a) stdout e stderr vazios",
+      "ok": true,
+      "detail": "0/0 bytes"
+    },
+    {
+      "name": "(b) um arquivo de spool por evento",
+      "ok": true,
+      "detail": "60 arquivos, 60 uids"
+    },
+    {
+      "name": "(b) saída sempre 0",
+      "ok": true,
+      "detail": "[0]"
+    },
+    {
+      "name": "(b) stdout e stderr vazios",
+      "ok": true,
+      "detail": "0/0 bytes"
+    },
+    {
+      "name": "(b) sem perda: todo uid gerado está no banco",
+      "ok": true,
+      "detail": "0 ausentes"
+    },
+    {
+      "name": "(b) sem duplicata: contagem = uids únicos",
+      "ok": true,
+      "detail": "60 linhas, 60 uids"
+    },
+    {
+      "name": "(b) spool vazio depois do commit",
+      "ok": true,
+      "detail": "0 arquivos"
+    },
+    {
+      "name": "(b) drenar de novo não muda nada",
+      "ok": true,
+      "detail": "{\"applied\":0,\"duplicates\":60,\"invalid\":0}"
+    },
+    {
+      "name": "(c) o hook realmente conectou no servidor travado",
+      "ok": true,
+      "detail": "60 conexões"
+    },
+    {
+      "name": "(c) nenhum evento perdido: todos foram para o spool",
+      "ok": true,
+      "detail": "60 arquivos"
+    },
+    {
+      "name": "(c) tempo limitado (máx < 1500 ms)",
+      "ok": true,
+      "detail": "502.4 ms"
+    },
+    {
+      "name": "(c) saída sempre 0",
+      "ok": true,
+      "detail": "[0]"
+    },
+    {
+      "name": "(c) stdout e stderr vazios",
+      "ok": true,
+      "detail": "0/0 bytes"
+    }
+  ],
+  "dados": {
+    "amostrasPorCenário": 60,
+    "servidorNoAr": {
+      "ms": {
+        "n": 60,
+        "min": 115.2,
+        "p50": 134.6,
+        "p95": 160.1,
+        "max": 166.8,
+        "média": 137
+      },
+      "porEvento": {
+        "SessionStart": {
+          "n": 5,
+          "min": 117.6,
+          "p50": 141.9,
+          "p95": 163.3,
+          "max": 163.3,
+          "média": 139.9
+        },
+        "UserPromptSubmit": {
+          "n": 5,
+          "min": 115.2,
+          "p50": 143.8,
+          "p95": 160.4,
+          "max": 160.4,
+          "média": 139.5
+        },
+        "PreToolUse": {
+          "n": 15,
+          "min": 121.8,
+          "p50": 133,
+          "p95": 157.6,
+          "max": 157.6,
+          "média": 137.2
+        },
+        "PostToolUse": {
+          "n": 10,
+          "min": 120.9,
+          "p50": 130.4,
+          "p95": 166.8,
+          "max": 166.8,
+          "média": 136.7
+        },
+        "SubagentStart": {
+          "n": 5,
+          "min": 123.3,
+          "p50": 131.8,
+          "p95": 147.5,
+          "max": 147.5,
+          "média": 132.8
+        },
+        "PostToolUseFailure": {
+          "n": 5,
+          "min": 132.7,
+          "p50": 138.3,
+          "p95": 153.3,
+          "max": 153.3,
+          "média": 139.6
+        },
+        "SubagentStop": {
+          "n": 5,
+          "min": 122,
+          "p50": 136.2,
+          "p95": 160.1,
+          "max": 160.1,
+          "média": 138
+        },
+        "Notification": {
+          "n": 5,
+          "min": 115.2,
+          "p50": 140.3,
+          "p95": 147.2,
+          "max": 147.2,
+          "média": 135.6
+        },
+        "Stop": {
+          "n": 5,
+          "min": 126.7,
+          "p50": 132.6,
+          "p95": 139.5,
+          "max": 139.5,
+          "média": 133.5
+        }
+      },
+      "códigosDeSaída": [
+        0
+      ],
+      "sinais": [
+        null
+      ],
+      "stdoutBytes": 0,
+      "stderrBytes": 0,
+      "eventosNoBanco": 60,
+      "arquivosNoSpool": 0
+    },
+    "servidorDesligado": {
+      "ms": {
+        "n": 60,
+        "min": 112,
+        "p50": 133.5,
+        "p95": 149.7,
+        "max": 151.2,
+        "média": 133.2
+      },
+      "porEvento": {
+        "SessionStart": {
+          "n": 5,
+          "min": 113.5,
+          "p50": 125.7,
+          "p95": 151.2,
+          "max": 151.2,
+          "média": 130
+        },
+        "UserPromptSubmit": {
+          "n": 5,
+          "min": 120.4,
+          "p50": 134,
+          "p95": 139.9,
+          "max": 139.9,
+          "média": 130.2
+        },
+        "PreToolUse": {
+          "n": 15,
+          "min": 122.5,
+          "p50": 135,
+          "p95": 149.7,
+          "max": 149.7,
+          "média": 134.6
+        },
+        "PostToolUse": {
+          "n": 10,
+          "min": 120.3,
+          "p50": 132.4,
+          "p95": 145.2,
+          "max": 145.2,
+          "média": 134.2
+        },
+        "SubagentStart": {
+          "n": 5,
+          "min": 125.7,
+          "p50": 137.8,
+          "p95": 140.2,
+          "max": 140.2,
+          "média": 134.8
+        },
+        "PostToolUseFailure": {
+          "n": 5,
+          "min": 112,
+          "p50": 127.2,
+          "p95": 151.1,
+          "max": 151.1,
+          "média": 130.5
+        },
+        "SubagentStop": {
+          "n": 5,
+          "min": 116.5,
+          "p50": 132.7,
+          "p95": 148.8,
+          "max": 148.8,
+          "média": 133.2
+        },
+        "Notification": {
+          "n": 5,
+          "min": 117.2,
+          "p50": 141.9,
+          "p95": 150.1,
+          "max": 150.1,
+          "média": 136.7
+        },
+        "Stop": {
+          "n": 5,
+          "min": 123.9,
+          "p50": 128.9,
+          "p95": 141.2,
+          "max": 141.2,
+          "média": 130.5
+        }
+      },
+      "códigosDeSaída": [
+        0
+      ],
+      "sinais": [
+        null
+      ],
+      "stdoutBytes": 0,
+      "stderrBytes": 0,
+      "arquivosNoSpool": 60,
+      "uidsÚnicos": 60,
+      "arquivosTemporáriosSobrando": 0
+    },
+    "drenagem": {
+      "uidsGerados": 60,
+      "ausentesNoBanco": 0,
+      "eventosNoBanco": 60,
+      "spoolDepoisDeDrenar": 0,
+      "reenvioDoMesmoSpool": {
+        "applied": 0,
+        "duplicates": 60,
+        "invalid": 0
+      },
+      "eventosAposReenvio": 60,
+      "terceiraDrenagem": {
+        "applied": 0,
+        "duplicates": 0,
+        "invalid": 0
+      },
+      "eventosAposTerceira": 60
+    },
+    "servidorTravado": {
+      "ms": {
+        "n": 60,
+        "min": 400.5,
+        "p50": 437.8,
+        "p95": 457.8,
+        "max": 502.4,
+        "média": 436.6
+      },
+      "porEvento": {
+        "SessionStart": {
+          "n": 5,
+          "min": 424.5,
+          "p50": 437.4,
+          "p95": 446.7,
+          "max": 446.7,
+          "média": 434.6
+        },
+        "UserPromptSubmit": {
+          "n": 5,
+          "min": 435.3,
+          "p50": 457.8,
+          "p95": 502.4,
+          "max": 502.4,
+          "média": 459.4
+        },
+        "PreToolUse": {
+          "n": 15,
+          "min": 405.8,
+          "p50": 440.1,
+          "p95": 467.6,
+          "max": 467.6,
+          "média": 437
+        },
+        "PostToolUse": {
+          "n": 10,
+          "min": 423.6,
+          "p50": 432.2,
+          "p95": 449.7,
+          "max": 449.7,
+          "média": 435.8
+        },
+        "SubagentStart": {
+          "n": 5,
+          "min": 420.7,
+          "p50": 435,
+          "p95": 455.5,
+          "max": 455.5,
+          "média": 434.1
+        },
+        "PostToolUseFailure": {
+          "n": 5,
+          "min": 400.5,
+          "p50": 428.5,
+          "p95": 444.9,
+          "max": 444.9,
+          "média": 426.3
+        },
+        "SubagentStop": {
+          "n": 5,
+          "min": 435.2,
+          "p50": 441.8,
+          "p95": 444.1,
+          "max": 444.1,
+          "média": 441.1
+        },
+        "Notification": {
+          "n": 5,
+          "min": 413.7,
+          "p50": 438.9,
+          "p95": 448.4,
+          "max": 448.4,
+          "média": 434.2
+        },
+        "Stop": {
+          "n": 5,
+          "min": 400.6,
+          "p50": 424.3,
+          "p95": 446,
+          "max": 446,
+          "média": 426.4
+        }
+      },
+      "códigosDeSaída": [
+        0
+      ],
+      "sinais": [
+        null
+      ],
+      "stdoutBytes": 0,
+      "stderrBytes": 0,
+      "conexõesAceitas": 60,
+      "arquivosNoSpool": 60
+    }
+  },
+  "geradoEm": "2026-12-02T22:09:16.246Z",
+  "ambiente": {
+    "node": "v24.16.0",
+    "so": "Windows_NT 10.0.26200",
+    "plataforma": "win32/x64"
+  }
+}

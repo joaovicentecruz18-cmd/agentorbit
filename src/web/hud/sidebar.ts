@@ -22,13 +22,22 @@ export type Sidebar = {
   syncPrefs(prefs: Prefs): void;
   /** Atualização de 1 Hz do nível/FPS (só com Ajustes visível). */
   tickLive(): void;
+  /** Força recolher (false) ou libera (null) visualmente, sem mexer nas preferências. */
+  setForced(v: boolean | null): void;
   dispose(): void;
 };
 
-export function createSidebar(opts: HudOptions, getPrefs: () => Prefs, setPrefs: (patch: Partial<Prefs>) => void): Sidebar {
+export function createSidebar(
+  opts: HudOptions,
+  getPrefs: () => Prefs,
+  setPrefs: (patch: Partial<Prefs>) => void,
+  onUserToggle?: (open: boolean) => void,
+): Sidebar {
   const { store } = opts;
   const narrowQuery = matchMedia('(max-width: 899px)');
   let userToggled = false;
+  /** Recolhimento visual imposto pelo layout estreito (não altera as preferências). */
+  let forced: boolean | null = null;
 
   const panels: Record<SidebarTab, Panel> = {
     agentes: createAgentsPanel(store, opts.scene),
@@ -69,6 +78,7 @@ export function createSidebar(opts: HudOptions, getPrefs: () => Prefs, setPrefs:
   const el = h('aside', { cls: 'hud-sidebar', attrs: { 'aria-label': 'Painel do AgentOrbit' } }, toggle, body);
 
   function isOpen(): boolean {
+    if (forced !== null) return forced;
     return userToggled ? getPrefs().sidebarOpen : narrowQuery.matches ? false : getPrefs().sidebarOpen;
   }
 
@@ -103,9 +113,11 @@ export function createSidebar(opts: HudOptions, getPrefs: () => Prefs, setPrefs:
   toggle.addEventListener('click', () => {
     const next = !isOpen();
     userToggled = true;
+    forced = null;
     setPrefs({ sidebarOpen: next });
     applyOpen();
     if (next) api.render(Date.now());
+    onUserToggle?.(next);
   });
   const onNarrow = (): void => {
     applyOpen();
@@ -118,6 +130,11 @@ export function createSidebar(opts: HudOptions, getPrefs: () => Prefs, setPrefs:
     render(now) {
       if (!isOpen()) return;
       panels[getPrefs().tab].render(now);
+    },
+    setForced(v) {
+      forced = v;
+      applyOpen();
+      if (isOpen()) api.render(Date.now());
     },
     syncConfig: (p) => settings.syncConfig(p),
     syncPrefs(p) {

@@ -1,0 +1,511 @@
+{
+  "name": "robustez-hook",
+  "critério": "Hook nunca imprime e nunca sai ≠ 0, mesmo com stdin inválido ou ambiente estranho (tempo < 1,5 s)",
+  "ok": true,
+  "checks": [
+    {
+      "name": "stdin vazio (fechado)",
+      "ok": true,
+      "detail": "saída 0, 137 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "stdin nulo (sem pipe)",
+      "ok": true,
+      "detail": "saída 0, 122 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "lixo binário 4 KB",
+      "ok": true,
+      "detail": "saída 0, 122 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "bytes UTF-8 inválidos",
+      "ok": true,
+      "detail": "saída 0, 132 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "JSON quebrado",
+      "ok": true,
+      "detail": "saída 0, 126 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "JSON quebrado gigante (> 2 MB)",
+      "ok": true,
+      "detail": "saída 0, 126 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "JSON válido gigante (> 2 MB, prompt enorme)",
+      "ok": true,
+      "detail": "saída 0, 129 ms, out/err 0/0, spool 1"
+    },
+    {
+      "name": "stdin acima de 32 MB",
+      "ok": true,
+      "detail": "saída 0, 162 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "array no topo",
+      "ok": true,
+      "detail": "saída 0, 139 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "null",
+      "ok": true,
+      "detail": "saída 0, 124 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "string JSON",
+      "ok": true,
+      "detail": "saída 0, 123 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "número JSON",
+      "ok": true,
+      "detail": "saída 0, 130 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "objeto vazio {}",
+      "ok": true,
+      "detail": "saída 0, 113 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "payload sem campos úteis",
+      "ok": true,
+      "detail": "saída 0, 121 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "evento sem session_id",
+      "ok": true,
+      "detail": "saída 0, 123 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "evento desconhecido",
+      "ok": true,
+      "detail": "saída 0, 147 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "hook_event_name = __proto__",
+      "ok": true,
+      "detail": "saída 0, 134 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "campos com tipos errados",
+      "ok": true,
+      "detail": "saída 0, 121 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "PreToolUse com tool_input não-objeto",
+      "ok": true,
+      "detail": "saída 0, 114 ms, out/err 0/0, spool 1"
+    },
+    {
+      "name": "payload válido (controle)",
+      "ok": true,
+      "detail": "saída 0, 122 ms, out/err 0/0, spool 1"
+    },
+    {
+      "name": "HOME/USERPROFILE estranhos (inexistente, unicode, espaços)",
+      "ok": true,
+      "detail": "saída 0, 124 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "HOME/USERPROFILE apontando para um arquivo",
+      "ok": true,
+      "detail": "saída 0, 122 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "AGENTORBIT_HOME apontando para um arquivo",
+      "ok": true,
+      "detail": "saída 0, 124 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "AGENTORBIT_HOME com caracteres inválidos no Windows",
+      "ok": true,
+      "detail": "saída 0, 119 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "AGENTORBIT_HOME muito longo (> 300 caracteres)",
+      "ok": true,
+      "detail": "saída 0, 125 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "AGENTORBIT_HOME vazio (cai em homedir)",
+      "ok": true,
+      "detail": "saída 0, 130 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "config.json corrompido",
+      "ok": true,
+      "detail": "saída 0, 192 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "AGENTORBIT_PORT inválido (texto)",
+      "ok": true,
+      "detail": "saída 0, 133 ms, out/err 0/0, spool 0"
+    },
+    {
+      "name": "stdin aberto e nunca fechado (informativo: limite próprio de 1,5 s)",
+      "ok": true,
+      "detail": "saída 0, 1616 ms, out/err 0/0, spool 0"
+    }
+  ],
+  "dados": {
+    "cenários": [
+      {
+        "cenário": "stdin vazio (fechado)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 137,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "stdin nulo (sem pipe)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 122,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "lixo binário 4 KB",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 122,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "bytes UTF-8 inválidos",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 132,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "JSON quebrado",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 126,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "JSON quebrado gigante (> 2 MB)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 126,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "JSON válido gigante (> 2 MB, prompt enorme)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 129,
+        "arquivosNoSpool": 1,
+        "bytesNoSpool": 130,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "stdin acima de 32 MB",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 162,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "array no topo",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 139,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "null",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 124,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "string JSON",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 123,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "número JSON",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 130,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "objeto vazio {}",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 113,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "payload sem campos úteis",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 121,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "evento sem session_id",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 123,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "evento desconhecido",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 147,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "hook_event_name = __proto__",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 134,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "campos com tipos errados",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 121,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "PreToolUse com tool_input não-objeto",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 114,
+        "arquivosNoSpool": 1,
+        "bytesNoSpool": 148,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "payload válido (controle)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 122,
+        "arquivosNoSpool": 1,
+        "bytesNoSpool": 130,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "HOME/USERPROFILE estranhos (inexistente, unicode, espaços)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 124,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "HOME/USERPROFILE apontando para um arquivo",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 122,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "AGENTORBIT_HOME apontando para um arquivo",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 124,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "AGENTORBIT_HOME com caracteres inválidos no Windows",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 119,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "AGENTORBIT_HOME muito longo (> 300 caracteres)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 125,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "AGENTORBIT_HOME vazio (cai em homedir)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 130,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "config.json corrompido",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 192,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "AGENTORBIT_PORT inválido (texto)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 133,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": false,
+        "ok": true
+      },
+      {
+        "cenário": "stdin aberto e nunca fechado (informativo: limite próprio de 1,5 s)",
+        "saída": 0,
+        "sinal": null,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
+        "ms": 1616,
+        "arquivosNoSpool": 0,
+        "bytesNoSpool": 0,
+        "informativo": true,
+        "ok": true
+      }
+    ],
+    "maiorTempoMs": 192
+  },
+  "geradoEm": "2026-12-02T22:09:22.032Z",
+  "ambiente": {
+    "node": "v24.16.0",
+    "so": "Windows_NT 10.0.26200",
+    "plataforma": "win32/x64"
+  }
+}

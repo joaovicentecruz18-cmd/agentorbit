@@ -17,8 +17,25 @@ export function createHud(opts: HudOptions): Hud {
     opts.onPrefsChange({ ...prefs });
   };
 
-  const sidebar = createSidebar(opts, () => prefs, setPrefs);
-  const feed = createFeed(opts, (feedOpen) => setPrefs({ feedOpen }));
+  // < 900px: só um painel aberto por vez (recolhimento visual, sem alterar as preferências salvas)
+  const narrow = matchMedia('(max-width: 899px)');
+  const sidebar = createSidebar(
+    opts,
+    () => prefs,
+    setPrefs,
+    (open) => {
+      if (narrow.matches) feed.setOpen(open ? false : prefs.feedOpen);
+    },
+  );
+  const feed = createFeed(opts, (feedOpen) => {
+    setPrefs({ feedOpen });
+    if (narrow.matches) sidebar.setForced(feedOpen ? false : null);
+  });
+  const onNarrowChange = (): void => {
+    sidebar.setForced(null);
+    feed.setOpen(prefs.feedOpen);
+  };
+  narrow.addEventListener('change', onNarrowChange);
   const tooltip = createTooltip(store);
   root.append(sidebar.el, feed.el, tooltip.el);
 
@@ -73,6 +90,7 @@ export function createHud(opts: HudOptions): Hud {
 
   return {
     dispose() {
+      narrow.removeEventListener('change', onNarrowChange);
       unsubStore();
       unsubHover();
       clearInterval(interval);

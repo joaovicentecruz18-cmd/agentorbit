@@ -1,0 +1,1471 @@
+{
+  "name": "privacidade",
+  "critério": "Nenhum prompt, código, saída, comando completo ou URL com query é gravado (canários + SQL + varredura de bytes; auditoria do real só leitura)",
+  "ok": true,
+  "checks": [
+    {
+      "name": "controle positivo: varredura de bytes encontra canário plantado (texto, UTF-16, SQLite)",
+      "ok": true,
+      "detail": "3 arquivos, 1 colunas"
+    },
+    {
+      "name": "[servidor-no-ar] 41 canários em 23 payloads: zero ocorrências nos bytes (banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[servidor-no-ar] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[servidor-no-ar] hook: saída 0 e stdout/stderr vazios em todos os payloads",
+      "ok": true
+    },
+    {
+      "name": "[servidor-no-ar] spool vazio depois de gravar",
+      "ok": true,
+      "detail": "0 arquivos"
+    },
+    {
+      "name": "[servidor-no-ar] allowlist: caminho relativo, \"…/arquivo\" fora do projeto e só o host das URLs",
+      "ok": true,
+      "detail": "[\"src/novo.ts\",\"…/arquivo.txt\",\"…/id_rsa.pem\",\"README.md\",\"example.com\",\"host-interno.test\",\"Explore\",\"src/sub.ts\",\"Explore\"]"
+    },
+    {
+      "name": "[servidor-no-ar] descrição: sem quebra de linha e segredos mascarados",
+      "ok": true,
+      "detail": "Rodar testes segunda linha: sk-*** e gh_*** e Bearer ***"
+    },
+    {
+      "name": "[servidor-no-ar] descrição de Agent: URL sem query",
+      "ok": true,
+      "detail": "Revisar https://exemplo.test/a linha dois"
+    },
+    {
+      "name": "[servidor-no-ar] projeto = só o nome da pasta",
+      "ok": true,
+      "detail": "[\"meu-projeto\"]"
+    },
+    {
+      "name": "[servidor-desligado-spool] 41 canários em 23 payloads: zero ocorrências nos bytes (spool (servidor desligado); banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[servidor-desligado-spool] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[servidor-desligado-spool] hook: saída 0 e stdout/stderr vazios em todos os payloads",
+      "ok": true
+    },
+    {
+      "name": "[servidor-desligado-spool] spool vazio depois de gravar",
+      "ok": true,
+      "detail": "0 arquivos"
+    },
+    {
+      "name": "[servidor-desligado-spool] allowlist: caminho relativo, \"…/arquivo\" fora do projeto e só o host das URLs",
+      "ok": true,
+      "detail": "[\"src/novo.ts\",\"…/arquivo.txt\",\"…/id_rsa.pem\",\"README.md\",\"example.com\",\"host-interno.test\",\"Explore\",\"src/sub.ts\",\"Explore\"]"
+    },
+    {
+      "name": "[servidor-desligado-spool] descrição: sem quebra de linha e segredos mascarados",
+      "ok": true,
+      "detail": "Rodar testes segunda linha: sk-*** e gh_*** e Bearer ***"
+    },
+    {
+      "name": "[servidor-desligado-spool] descrição de Agent: URL sem query",
+      "ok": true,
+      "detail": "Revisar https://exemplo.test/a linha dois"
+    },
+    {
+      "name": "[servidor-desligado-spool] projeto = só o nome da pasta",
+      "ok": true,
+      "detail": "[\"meu-projeto\"]"
+    },
+    {
+      "name": "[estrito-no-ar] 41 canários em 23 payloads: zero ocorrências nos bytes (banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[estrito-no-ar] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[estrito-no-ar] hook: saída 0 e stdout/stderr vazios em todos os payloads",
+      "ok": true
+    },
+    {
+      "name": "[estrito-no-ar] spool vazio depois de gravar",
+      "ok": true,
+      "detail": "0 arquivos"
+    },
+    {
+      "name": "[estrito-no-ar] modo estrito: nenhum alvo/descrição gravado (fora o tipo do subagente)",
+      "ok": true,
+      "detail": "0 alvos, 0 descrições"
+    },
+    {
+      "name": "[estrito-no-ar] projeto = só o nome da pasta",
+      "ok": true,
+      "detail": "[\"meu-projeto\"]"
+    },
+    {
+      "name": "[estrito-desligado-spool] 41 canários em 23 payloads: zero ocorrências nos bytes (spool (servidor desligado); banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[estrito-desligado-spool] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "ok": true,
+      "detail": "[]"
+    },
+    {
+      "name": "[estrito-desligado-spool] hook: saída 0 e stdout/stderr vazios em todos os payloads",
+      "ok": true
+    },
+    {
+      "name": "[estrito-desligado-spool] spool vazio depois de gravar",
+      "ok": true,
+      "detail": "0 arquivos"
+    },
+    {
+      "name": "[estrito-desligado-spool] modo estrito: nenhum alvo/descrição gravado (fora o tipo do subagente)",
+      "ok": true,
+      "detail": "0 alvos, 0 descrições"
+    },
+    {
+      "name": "[estrito-desligado-spool] projeto = só o nome da pasta",
+      "ok": true,
+      "detail": "[\"meu-projeto\"]"
+    },
+    {
+      "name": "(b) banco e spool reais: zero segredos, URLs com query, quebras de linha, valores acima do limite",
+      "ok": true,
+      "detail": "só contagens"
+    }
+  ],
+  "dados": {
+    "prefixoDosCanários": "CANARIO",
+    "cenários": {
+      "servidor-no-ar": {
+        "canários": 41,
+        "payloads": 23,
+        "etapas": {
+          "banco ao vivo (db + wal + shm)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 4096
+              },
+              {
+                "arquivo": "agentorbit.db-shm",
+                "bytes": 32768
+              },
+              {
+                "arquivo": "agentorbit.db-wal",
+                "bytes": 811672
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 38
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          },
+          "depois de fechar (checkpoint)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 90112
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 38
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          }
+        },
+        "tabelasEColunasConsultadas": {
+          "agents": [
+            "id",
+            "name",
+            "model",
+            "model_source",
+            "seed",
+            "orbit_slot",
+            "first_seen",
+            "last_seen",
+            "last_error_at",
+            "total_tasks",
+            "total_errors"
+          ],
+          "sessions": [
+            "id",
+            "project",
+            "model",
+            "started_at",
+            "ended_at",
+            "end_reason",
+            "last_event_at"
+          ],
+          "tasks": [
+            "id",
+            "session_id",
+            "agent",
+            "project",
+            "description",
+            "model",
+            "model_source",
+            "tool_use_id",
+            "started_at",
+            "ended_at",
+            "status",
+            "duration_ms",
+            "tool_calls",
+            "last_event_at"
+          ],
+          "spawns": [
+            "tool_use_id",
+            "session_id",
+            "subagent_type",
+            "description",
+            "model",
+            "model_source",
+            "ts",
+            "agent_ref",
+            "task_id",
+            "status",
+            "ended_at"
+          ],
+          "events": [
+            "id",
+            "event_uid",
+            "ts",
+            "received_at",
+            "session_id",
+            "project",
+            "agent",
+            "task_id",
+            "kind",
+            "tool",
+            "target",
+            "detail",
+            "status",
+            "duration_ms"
+          ]
+        },
+        "arquivosVarridos": [
+          "agentorbit.db",
+          "agentorbit.db-shm",
+          "agentorbit.db-wal",
+          "config.json"
+        ],
+        "gravado": {
+          "eventos": 23,
+          "alvos": [
+            "src/novo.ts",
+            "…/arquivo.txt",
+            "…/id_rsa.pem",
+            "README.md",
+            "example.com",
+            "host-interno.test",
+            "Explore",
+            "src/sub.ts"
+          ],
+          "descrições": [
+            "Abrir C:\\Users\\fulano\\DESCRCAMINHO\\x.txt",
+            "Rodar testes segunda linha: sk-*** e gh_*** e Bearer ***",
+            "Revisar https://exemplo.test/a linha dois",
+            "Revisar"
+          ],
+          "projetos": [
+            "meu-projeto"
+          ],
+          "ferramentas": [
+            "Write",
+            "Edit",
+            "Read",
+            "Bash",
+            "WebFetch",
+            "WebSearch",
+            "Grep",
+            "Glob",
+            "Agent"
+          ]
+        },
+        "códigosDoHook": [
+          0
+        ],
+        "riscoResidual": {
+          "descriçãoComCaminhoAbsolutoÉGravada": true,
+          "nota": "tool_input.description (Agent/Bash) é texto escrito pelo Claude; a sanitização remove quebras, query de URL e segredos, mas não mascara caminhos absolutos. O modo estrito remove a descrição."
+        }
+      },
+      "servidor-desligado-spool": {
+        "canários": 41,
+        "payloads": 23,
+        "etapas": {
+          "spool (servidor desligado)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "config.json",
+                "bytes": 29
+              },
+              {
+                "arquivo": "spool/1796249399642-fa5d1219-4e70-43c2-85e3-e8f4be396466.json",
+                "bytes": 234
+              },
+              {
+                "arquivo": "spool/1796249399987-b3b3bd96-5c9d-4641-aea6-cbb4253e986c.json",
+                "bytes": 158
+              },
+              {
+                "arquivo": "spool/1796249400360-fa6bad00-d342-4720-8bd1-629f917310f4.json",
+                "bytes": 223
+              },
+              {
+                "arquivo": "spool/1796249400731-db4dd9bb-f1f0-43da-acbf-7a785d7af4b2.json",
+                "bytes": 226
+              },
+              {
+                "arquivo": "spool/1796249401070-7fddfbc2-35f7-4e95-92f3-f9f44eeb3401.json",
+                "bytes": 225
+              },
+              {
+                "arquivo": "spool/1796249401393-3fbb310c-29c7-4227-9282-abf67820839d.json",
+                "bytes": 260
+              },
+              {
+                "arquivo": "spool/1796249401738-59c85418-ed08-4089-a720-21e8aeab1ac1.json",
+                "bytes": 272
+              },
+              {
+                "arquivo": "spool/1796249402039-1d683418-b893-4978-bc9a-5eba37e85f37.json",
+                "bytes": 213
+              },
+              {
+                "arquivo": "spool/1796249402375-c43cb533-269d-4260-84c1-c53c4eb9d32b.json",
+                "bytes": 233
+              },
+              {
+                "arquivo": "spool/1796249402756-f06688d0-fe0b-4275-b60d-8dd47eb6f66b.json",
+                "bytes": 226
+              },
+              {
+                "arquivo": "spool/1796249403033-1f93f055-e55e-4bf7-a121-430ebd9ab5e1.json",
+                "bytes": 232
+              },
+              {
+                "arquivo": "spool/1796249403379-c3135403-af57-4b89-a137-24535908a1ad.json",
+                "bytes": 204
+              },
+              {
+                "arquivo": "spool/1796249403744-3c8280bd-e7f1-45a0-ae5e-4637fae7c438.json",
+                "bytes": 199
+              },
+              {
+                "arquivo": "spool/1796249404204-1ff58bab-3f32-441a-947b-fcec6e80fe17.json",
+                "bytes": 199
+              },
+              {
+                "arquivo": "spool/1796249404636-6c62bf73-60b1-4131-ad25-e1a1736d4d8e.json",
+                "bytes": 321
+              },
+              {
+                "arquivo": "spool/1796249405027-c7c37eef-92d8-4b9a-9bf1-da41d1984f06.json",
+                "bytes": 243
+              },
+              {
+                "arquivo": "spool/1796249405352-42262abc-2220-463d-ac95-013223ef019f.json",
+                "bytes": 299
+              },
+              {
+                "arquivo": "spool/1796249405709-01089c30-bca1-4432-8a06-cc3d9ba32be2.json",
+                "bytes": 312
+              },
+              {
+                "arquivo": "spool/1796249406025-592a3f68-5f21-4f91-aeac-bb5cc91d0559.json",
+                "bytes": 242
+              },
+              {
+                "arquivo": "spool/1796249406444-e52eb4d9-547d-42c9-b1d7-af22344406bc.json",
+                "bytes": 404
+              },
+              {
+                "arquivo": "spool/1796249406926-f0c63ee0-8340-4fc9-be26-4f9e038d8767.json",
+                "bytes": 197
+              },
+              {
+                "arquivo": "spool/1796249407353-d0ceef03-d3d5-4bc6-8d0f-27aa0d1b9c16.json",
+                "bytes": 156
+              },
+              {
+                "arquivo": "spool/1796249407712-334a7281-44a8-4eb8-8916-77aab2f8b133.json",
+                "bytes": 180
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": "n/a"
+          },
+          "banco ao vivo (db + wal + shm)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 4096
+              },
+              {
+                "arquivo": "agentorbit.db-shm",
+                "bytes": 32768
+              },
+              {
+                "arquivo": "agentorbit.db-wal",
+                "bytes": 177192
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 38
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          },
+          "depois de fechar (checkpoint)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 90112
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 38
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          }
+        },
+        "tabelasEColunasConsultadas": {
+          "agents": [
+            "id",
+            "name",
+            "model",
+            "model_source",
+            "seed",
+            "orbit_slot",
+            "first_seen",
+            "last_seen",
+            "last_error_at",
+            "total_tasks",
+            "total_errors"
+          ],
+          "sessions": [
+            "id",
+            "project",
+            "model",
+            "started_at",
+            "ended_at",
+            "end_reason",
+            "last_event_at"
+          ],
+          "tasks": [
+            "id",
+            "session_id",
+            "agent",
+            "project",
+            "description",
+            "model",
+            "model_source",
+            "tool_use_id",
+            "started_at",
+            "ended_at",
+            "status",
+            "duration_ms",
+            "tool_calls",
+            "last_event_at"
+          ],
+          "spawns": [
+            "tool_use_id",
+            "session_id",
+            "subagent_type",
+            "description",
+            "model",
+            "model_source",
+            "ts",
+            "agent_ref",
+            "task_id",
+            "status",
+            "ended_at"
+          ],
+          "events": [
+            "id",
+            "event_uid",
+            "ts",
+            "received_at",
+            "session_id",
+            "project",
+            "agent",
+            "task_id",
+            "kind",
+            "tool",
+            "target",
+            "detail",
+            "status",
+            "duration_ms"
+          ]
+        },
+        "arquivosVarridos": [
+          "config.json",
+          "spool/1796249399642-fa5d1219-4e70-43c2-85e3-e8f4be396466.json",
+          "spool/1796249399987-b3b3bd96-5c9d-4641-aea6-cbb4253e986c.json",
+          "spool/1796249400360-fa6bad00-d342-4720-8bd1-629f917310f4.json",
+          "spool/1796249400731-db4dd9bb-f1f0-43da-acbf-7a785d7af4b2.json",
+          "spool/1796249401070-7fddfbc2-35f7-4e95-92f3-f9f44eeb3401.json",
+          "spool/1796249401393-3fbb310c-29c7-4227-9282-abf67820839d.json",
+          "spool/1796249401738-59c85418-ed08-4089-a720-21e8aeab1ac1.json",
+          "spool/1796249402039-1d683418-b893-4978-bc9a-5eba37e85f37.json",
+          "spool/1796249402375-c43cb533-269d-4260-84c1-c53c4eb9d32b.json",
+          "spool/1796249402756-f06688d0-fe0b-4275-b60d-8dd47eb6f66b.json",
+          "spool/1796249403033-1f93f055-e55e-4bf7-a121-430ebd9ab5e1.json",
+          "spool/1796249403379-c3135403-af57-4b89-a137-24535908a1ad.json",
+          "spool/1796249403744-3c8280bd-e7f1-45a0-ae5e-4637fae7c438.json",
+          "spool/1796249404204-1ff58bab-3f32-441a-947b-fcec6e80fe17.json",
+          "spool/1796249404636-6c62bf73-60b1-4131-ad25-e1a1736d4d8e.json",
+          "spool/1796249405027-c7c37eef-92d8-4b9a-9bf1-da41d1984f06.json",
+          "spool/1796249405352-42262abc-2220-463d-ac95-013223ef019f.json",
+          "spool/1796249405709-01089c30-bca1-4432-8a06-cc3d9ba32be2.json",
+          "spool/1796249406025-592a3f68-5f21-4f91-aeac-bb5cc91d0559.json",
+          "spool/1796249406444-e52eb4d9-547d-42c9-b1d7-af22344406bc.json",
+          "spool/1796249406926-f0c63ee0-8340-4fc9-be26-4f9e038d8767.json",
+          "spool/1796249407353-d0ceef03-d3d5-4bc6-8d0f-27aa0d1b9c16.json",
+          "spool/1796249407712-334a7281-44a8-4eb8-8916-77aab2f8b133.json",
+          "agentorbit.db",
+          "agentorbit.db-shm",
+          "agentorbit.db-wal"
+        ],
+        "gravado": {
+          "eventos": 23,
+          "alvos": [
+            "src/novo.ts",
+            "…/arquivo.txt",
+            "…/id_rsa.pem",
+            "README.md",
+            "example.com",
+            "host-interno.test",
+            "Explore",
+            "src/sub.ts"
+          ],
+          "descrições": [
+            "Abrir C:\\Users\\fulano\\DESCRCAMINHO\\x.txt",
+            "Rodar testes segunda linha: sk-*** e gh_*** e Bearer ***",
+            "Revisar https://exemplo.test/a linha dois",
+            "Revisar"
+          ],
+          "projetos": [
+            "meu-projeto"
+          ],
+          "ferramentas": [
+            "Write",
+            "Edit",
+            "Read",
+            "Bash",
+            "WebFetch",
+            "WebSearch",
+            "Grep",
+            "Glob",
+            "Agent"
+          ]
+        },
+        "códigosDoHook": [
+          0
+        ],
+        "riscoResidual": {
+          "descriçãoComCaminhoAbsolutoÉGravada": true,
+          "nota": "tool_input.description (Agent/Bash) é texto escrito pelo Claude; a sanitização remove quebras, query de URL e segredos, mas não mascara caminhos absolutos. O modo estrito remove a descrição."
+        }
+      },
+      "estrito-no-ar": {
+        "canários": 41,
+        "payloads": 23,
+        "etapas": {
+          "banco ao vivo (db + wal + shm)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 4096
+              },
+              {
+                "arquivo": "agentorbit.db-shm",
+                "bytes": 32768
+              },
+              {
+                "arquivo": "agentorbit.db-wal",
+                "bytes": 811672
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 37
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          },
+          "depois de fechar (checkpoint)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 90112
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 37
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          }
+        },
+        "tabelasEColunasConsultadas": {
+          "agents": [
+            "id",
+            "name",
+            "model",
+            "model_source",
+            "seed",
+            "orbit_slot",
+            "first_seen",
+            "last_seen",
+            "last_error_at",
+            "total_tasks",
+            "total_errors"
+          ],
+          "sessions": [
+            "id",
+            "project",
+            "model",
+            "started_at",
+            "ended_at",
+            "end_reason",
+            "last_event_at"
+          ],
+          "tasks": [
+            "id",
+            "session_id",
+            "agent",
+            "project",
+            "description",
+            "model",
+            "model_source",
+            "tool_use_id",
+            "started_at",
+            "ended_at",
+            "status",
+            "duration_ms",
+            "tool_calls",
+            "last_event_at"
+          ],
+          "spawns": [
+            "tool_use_id",
+            "session_id",
+            "subagent_type",
+            "description",
+            "model",
+            "model_source",
+            "ts",
+            "agent_ref",
+            "task_id",
+            "status",
+            "ended_at"
+          ],
+          "events": [
+            "id",
+            "event_uid",
+            "ts",
+            "received_at",
+            "session_id",
+            "project",
+            "agent",
+            "task_id",
+            "kind",
+            "tool",
+            "target",
+            "detail",
+            "status",
+            "duration_ms"
+          ]
+        },
+        "arquivosVarridos": [
+          "agentorbit.db",
+          "agentorbit.db-shm",
+          "agentorbit.db-wal",
+          "config.json"
+        ],
+        "gravado": {
+          "eventos": 23,
+          "alvos": [
+            "Explore"
+          ],
+          "descrições": [],
+          "projetos": [
+            "meu-projeto"
+          ],
+          "ferramentas": [
+            "Write",
+            "Edit",
+            "Read",
+            "Bash",
+            "WebFetch",
+            "WebSearch",
+            "Grep",
+            "Glob",
+            "Agent"
+          ]
+        },
+        "códigosDoHook": [
+          0
+        ]
+      },
+      "estrito-desligado-spool": {
+        "canários": 41,
+        "payloads": 23,
+        "etapas": {
+          "spool (servidor desligado)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "config.json",
+                "bytes": 28
+              },
+              {
+                "arquivo": "spool/1796249418030-25b867fa-8b17-40ec-94e6-db1fa3b823e0.json",
+                "bytes": 247
+              },
+              {
+                "arquivo": "spool/1796249418412-1ddebbf5-f563-49ba-9599-4a60ce3f32d0.json",
+                "bytes": 171
+              },
+              {
+                "arquivo": "spool/1796249418780-069724de-38b5-465f-a2a4-314cf02476ec.json",
+                "bytes": 213
+              },
+              {
+                "arquivo": "spool/1796249419197-4d18c4d9-f682-4d7e-ae95-cc23ce91aaab.json",
+                "bytes": 212
+              },
+              {
+                "arquivo": "spool/1796249419577-fef7afa4-1169-4f0c-b853-2275b7000619.json",
+                "bytes": 212
+              },
+              {
+                "arquivo": "spool/1796249419818-187993e7-b435-4101-b0be-6d6e2b5bb996.json",
+                "bytes": 212
+              },
+              {
+                "arquivo": "spool/1796249420208-db3205de-7ae8-4c8b-b2f6-aabff3f61175.json",
+                "bytes": 212
+              },
+              {
+                "arquivo": "spool/1796249420557-e8d4c57f-14f5-49db-8369-41d8ef171e08.json",
+                "bytes": 226
+              },
+              {
+                "arquivo": "spool/1796249420844-7ab9bf98-0728-41fe-b97d-5e931568a3a9.json",
+                "bytes": 225
+              },
+              {
+                "arquivo": "spool/1796249421181-67a2a124-0aa2-446a-a0ca-e785af875d47.json",
+                "bytes": 216
+              },
+              {
+                "arquivo": "spool/1796249421593-4d31fb0c-5cf2-4c2d-a629-46c2c202fda6.json",
+                "bytes": 216
+              },
+              {
+                "arquivo": "spool/1796249421870-789bf428-8f5d-43d9-ac71-36c388b99913.json",
+                "bytes": 217
+              },
+              {
+                "arquivo": "spool/1796249422235-f60d2295-6a90-48f0-b8ad-c7d219f1af71.json",
+                "bytes": 212
+              },
+              {
+                "arquivo": "spool/1796249422607-d7c6dfef-3bb8-42e1-bd07-4c5714b96720.json",
+                "bytes": 212
+              },
+              {
+                "arquivo": "spool/1796249423058-0c1a5edb-5065-476c-b7b7-0253da05c5e1.json",
+                "bytes": 276
+              },
+              {
+                "arquivo": "spool/1796249423480-da6a8c7d-343e-4797-b744-2c61931fc9b0.json",
+                "bytes": 255
+              },
+              {
+                "arquivo": "spool/1796249423827-02a3a6e1-4947-461e-8f4a-fa8731db1541.json",
+                "bytes": 289
+              },
+              {
+                "arquivo": "spool/1796249424264-740b08f5-b2b0-4135-b430-e1499c25e297.json",
+                "bytes": 324
+              },
+              {
+                "arquivo": "spool/1796249424665-2dc0e29c-47bf-4b24-8f24-5298090e5c0e.json",
+                "bytes": 254
+              },
+              {
+                "arquivo": "spool/1796249425012-3074b743-0c66-46b9-b5fc-b04d6cc37142.json",
+                "bytes": 392
+              },
+              {
+                "arquivo": "spool/1796249425397-1c30d6e0-48b8-4204-922d-4a95c297e9fa.json",
+                "bytes": 210
+              },
+              {
+                "arquivo": "spool/1796249425689-eb2f6609-07c4-409d-b827-0ca7b68f93f6.json",
+                "bytes": 169
+              },
+              {
+                "arquivo": "spool/1796249426070-d2db9937-a5ec-493f-806f-06dd62da818e.json",
+                "bytes": 193
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": "n/a"
+          },
+          "banco ao vivo (db + wal + shm)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 4096
+              },
+              {
+                "arquivo": "agentorbit.db-shm",
+                "bytes": 32768
+              },
+              {
+                "arquivo": "agentorbit.db-wal",
+                "bytes": 177192
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 37
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          },
+          "depois de fechar (checkpoint)": {
+            "arquivosVarridos": [
+              {
+                "arquivo": "agentorbit.db",
+                "bytes": 90112
+              },
+              {
+                "arquivo": "config.json",
+                "bytes": 37
+              }
+            ],
+            "achadosBytes": [],
+            "achadosSql": []
+          }
+        },
+        "tabelasEColunasConsultadas": {
+          "agents": [
+            "id",
+            "name",
+            "model",
+            "model_source",
+            "seed",
+            "orbit_slot",
+            "first_seen",
+            "last_seen",
+            "last_error_at",
+            "total_tasks",
+            "total_errors"
+          ],
+          "sessions": [
+            "id",
+            "project",
+            "model",
+            "started_at",
+            "ended_at",
+            "end_reason",
+            "last_event_at"
+          ],
+          "tasks": [
+            "id",
+            "session_id",
+            "agent",
+            "project",
+            "description",
+            "model",
+            "model_source",
+            "tool_use_id",
+            "started_at",
+            "ended_at",
+            "status",
+            "duration_ms",
+            "tool_calls",
+            "last_event_at"
+          ],
+          "spawns": [
+            "tool_use_id",
+            "session_id",
+            "subagent_type",
+            "description",
+            "model",
+            "model_source",
+            "ts",
+            "agent_ref",
+            "task_id",
+            "status",
+            "ended_at"
+          ],
+          "events": [
+            "id",
+            "event_uid",
+            "ts",
+            "received_at",
+            "session_id",
+            "project",
+            "agent",
+            "task_id",
+            "kind",
+            "tool",
+            "target",
+            "detail",
+            "status",
+            "duration_ms"
+          ]
+        },
+        "arquivosVarridos": [
+          "config.json",
+          "spool/1796249418030-25b867fa-8b17-40ec-94e6-db1fa3b823e0.json",
+          "spool/1796249418412-1ddebbf5-f563-49ba-9599-4a60ce3f32d0.json",
+          "spool/1796249418780-069724de-38b5-465f-a2a4-314cf02476ec.json",
+          "spool/1796249419197-4d18c4d9-f682-4d7e-ae95-cc23ce91aaab.json",
+          "spool/1796249419577-fef7afa4-1169-4f0c-b853-2275b7000619.json",
+          "spool/1796249419818-187993e7-b435-4101-b0be-6d6e2b5bb996.json",
+          "spool/1796249420208-db3205de-7ae8-4c8b-b2f6-aabff3f61175.json",
+          "spool/1796249420557-e8d4c57f-14f5-49db-8369-41d8ef171e08.json",
+          "spool/1796249420844-7ab9bf98-0728-41fe-b97d-5e931568a3a9.json",
+          "spool/1796249421181-67a2a124-0aa2-446a-a0ca-e785af875d47.json",
+          "spool/1796249421593-4d31fb0c-5cf2-4c2d-a629-46c2c202fda6.json",
+          "spool/1796249421870-789bf428-8f5d-43d9-ac71-36c388b99913.json",
+          "spool/1796249422235-f60d2295-6a90-48f0-b8ad-c7d219f1af71.json",
+          "spool/1796249422607-d7c6dfef-3bb8-42e1-bd07-4c5714b96720.json",
+          "spool/1796249423058-0c1a5edb-5065-476c-b7b7-0253da05c5e1.json",
+          "spool/1796249423480-da6a8c7d-343e-4797-b744-2c61931fc9b0.json",
+          "spool/1796249423827-02a3a6e1-4947-461e-8f4a-fa8731db1541.json",
+          "spool/1796249424264-740b08f5-b2b0-4135-b430-e1499c25e297.json",
+          "spool/1796249424665-2dc0e29c-47bf-4b24-8f24-5298090e5c0e.json",
+          "spool/1796249425012-3074b743-0c66-46b9-b5fc-b04d6cc37142.json",
+          "spool/1796249425397-1c30d6e0-48b8-4204-922d-4a95c297e9fa.json",
+          "spool/1796249425689-eb2f6609-07c4-409d-b827-0ca7b68f93f6.json",
+          "spool/1796249426070-d2db9937-a5ec-493f-806f-06dd62da818e.json",
+          "agentorbit.db",
+          "agentorbit.db-shm",
+          "agentorbit.db-wal"
+        ],
+        "gravado": {
+          "eventos": 23,
+          "alvos": [
+            "Explore"
+          ],
+          "descrições": [],
+          "projetos": [
+            "meu-projeto"
+          ],
+          "ferramentas": [
+            "Write",
+            "Edit",
+            "Read",
+            "Bash",
+            "WebFetch",
+            "WebSearch",
+            "Grep",
+            "Glob",
+            "Agent"
+          ]
+        },
+        "códigosDoHook": [
+          0
+        ]
+      }
+    },
+    "auditoriaReal": {
+      "pasta": "~/.agentorbit (somente leitura; valores nunca gravados)",
+      "banco": {
+        "arquivo": "agentorbit.db",
+        "tabelas": {
+          "agents": {
+            "linhas": 5,
+            "colunasDeTexto": {
+              "name": {
+                "maxLen": 15,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model": {
+                "maxLen": 6,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model_source": {
+                "maxLen": 8,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              }
+            }
+          },
+          "events": {
+            "linhas": 1179,
+            "colunasDeTexto": {
+              "event_uid": {
+                "maxLen": 36,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "session_id": {
+                "maxLen": 36,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "project": {
+                "maxLen": 10,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "agent": {
+                "maxLen": 15,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "task_id": {
+                "maxLen": 17,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "kind": {
+                "maxLen": 14,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "tool": {
+                "maxLen": 42,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "target": {
+                "maxLen": 47,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "detail": {
+                "maxLen": 73,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "status": {
+                "maxLen": 5,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              }
+            }
+          },
+          "sessions": {
+            "linhas": 1,
+            "colunasDeTexto": {
+              "id": {
+                "maxLen": 36,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "project": {
+                "maxLen": 10,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model": {
+                "maxLen": 15,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "end_reason": {
+                "maxLen": 0,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              }
+            }
+          },
+          "spawns": {
+            "linhas": 12,
+            "colunasDeTexto": {
+              "tool_use_id": {
+                "maxLen": 30,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "session_id": {
+                "maxLen": 36,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "subagent_type": {
+                "maxLen": 15,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "description": {
+                "maxLen": 32,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model": {
+                "maxLen": 17,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model_source": {
+                "maxLen": 8,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "agent_ref": {
+                "maxLen": 17,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "task_id": {
+                "maxLen": 17,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "status": {
+                "maxLen": 14,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              }
+            }
+          },
+          "tasks": {
+            "linhas": 12,
+            "colunasDeTexto": {
+              "id": {
+                "maxLen": 17,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "session_id": {
+                "maxLen": 36,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "agent": {
+                "maxLen": 15,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "project": {
+                "maxLen": 10,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "description": {
+                "maxLen": 32,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model": {
+                "maxLen": 17,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model_source": {
+                "maxLen": 8,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "tool_use_id": {
+                "maxLen": 30,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "status": {
+                "maxLen": 9,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              }
+            }
+          }
+        }
+      },
+      "spool": {
+        "arquivos": 0,
+        "ilegíveis": 0,
+        "arquivosComChaveForaDaAllowlist": 0,
+        "campos": {}
+      },
+      "problemas": [],
+      "avisos": []
+    }
+  },
+  "geradoEm": "2026-12-02T22:10:26.682Z",
+  "ambiente": {
+    "node": "v24.16.0",
+    "so": "Windows_NT 10.0.26200",
+    "plataforma": "win32/x64"
+  }
+}

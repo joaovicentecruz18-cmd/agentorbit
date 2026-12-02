@@ -204,6 +204,8 @@ export class PlanetView {
     });
     this.orbitLine = new THREE.LineLoop(lineGeo, this.lineMat);
     this.orbitLine.frustumCulled = false;
+    // Depois dos corpos (que escrevem profundidade): o planeta, mesmo translúcido, oculta a linha atrás dele.
+    this.orbitLine.renderOrder = 3;
 
     // Rótulos (textContent: nomes vêm de dados).
     const el = document.createElement('div');

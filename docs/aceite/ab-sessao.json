@@ -1,0 +1,309 @@
+{
+  "criterio": "hook sem atraso perceptível: medianas (tempo fora da API e tempo de parede) com hooks − sem hooks < 200 ms; servidor fora do ar sem erro, eventos no spool",
+  "cobertura": "parcial: a CLI avulsa não tinha login (\"Not logged in\"); a sessão abre e encerra com os hooks (SessionStart, UserPromptSubmit, SessionEnd), sem chamada à API nem ferramenta",
+  "ok": true,
+  "data": "2026-12-02T22:08:19.198Z",
+  "claude": "2.1.334 (Claude Code)",
+  "maquina": {
+    "os": "Windows_NT 10.0.26200",
+    "cpu": "AMD Ryzen 7 5800X 8-Core Processor             ",
+    "node": "v24.16.0"
+  },
+  "prompt": "Rode o comando `echo agentorbit-ab` com a ferramenta Bash e responda só com a saída dele.",
+  "A_comHooks": {
+    "rodadasOk": 8,
+    "paredeMedianaMs": 1591.5,
+    "foraDaApiMedianaMs": 338.5,
+    "foraDaApiMinMs": 321,
+    "foraDaApiMaxMs": 403
+  },
+  "B_semHooks": {
+    "rodadasOk": 8,
+    "paredeMedianaMs": 1490,
+    "foraDaApiMedianaMs": 300.5,
+    "foraDaApiMinMs": 279,
+    "foraDaApiMaxMs": 370
+  },
+  "diferencaForaDaApiMs": 38,
+  "diferencaParedeMs": 101.5,
+  "spool": {
+    "A_temEventosEsperados": true,
+    "B_vazio": true,
+    "rodadasAComSessionEnd": 8
+  },
+  "rodadas": [
+    {
+      "grupo": "A",
+      "rodada": 1,
+      "paredeMs": 1723,
+      "durationMs": 403,
+      "apiMs": 0,
+      "foraDaApiMs": 403,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "B",
+      "rodada": 1,
+      "paredeMs": 1692,
+      "durationMs": 370,
+      "apiMs": 0,
+      "foraDaApiMs": 370,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "B",
+      "rodada": 2,
+      "paredeMs": 1471,
+      "durationMs": 289,
+      "apiMs": 0,
+      "foraDaApiMs": 289,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "A",
+      "rodada": 2,
+      "paredeMs": 1662,
+      "durationMs": 350,
+      "apiMs": 0,
+      "foraDaApiMs": 350,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "A",
+      "rodada": 3,
+      "paredeMs": 1530,
+      "durationMs": 341,
+      "apiMs": 0,
+      "foraDaApiMs": 341,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "B",
+      "rodada": 3,
+      "paredeMs": 1502,
+      "durationMs": 299,
+      "apiMs": 0,
+      "foraDaApiMs": 299,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "B",
+      "rodada": 4,
+      "paredeMs": 1498,
+      "durationMs": 302,
+      "apiMs": 0,
+      "foraDaApiMs": 302,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "A",
+      "rodada": 4,
+      "paredeMs": 1613,
+      "durationMs": 334,
+      "apiMs": 0,
+      "foraDaApiMs": 334,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "A",
+      "rodada": 5,
+      "paredeMs": 1557,
+      "durationMs": 328,
+      "apiMs": 0,
+      "foraDaApiMs": 328,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "B",
+      "rodada": 5,
+      "paredeMs": 1515,
+      "durationMs": 341,
+      "apiMs": 0,
+      "foraDaApiMs": 341,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "B",
+      "rodada": 6,
+      "paredeMs": 1428,
+      "durationMs": 282,
+      "apiMs": 0,
+      "foraDaApiMs": 282,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "A",
+      "rodada": 6,
+      "paredeMs": 1685,
+      "durationMs": 377,
+      "apiMs": 0,
+      "foraDaApiMs": 377,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "A",
+      "rodada": 7,
+      "paredeMs": 1559,
+      "durationMs": 321,
+      "apiMs": 0,
+      "foraDaApiMs": 321,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    },
+    {
+      "grupo": "B",
+      "rodada": 7,
+      "paredeMs": 1482,
+      "durationMs": 318,
+      "apiMs": 0,
+      "foraDaApiMs": 318,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "B",
+      "rodada": 8,
+      "paredeMs": 1465,
+      "durationMs": 279,
+      "apiMs": 0,
+      "foraDaApiMs": 279,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 0,
+      "tipos": {}
+    },
+    {
+      "grupo": "A",
+      "rodada": 8,
+      "paredeMs": 1570,
+      "durationMs": 336,
+      "apiMs": 0,
+      "foraDaApiMs": 336,
+      "turnos": 1,
+      "codigo": 1,
+      "erro": true,
+      "semLogin": true,
+      "resposta": "Not logged in · Please run /login",
+      "spool": 3,
+      "tipos": {
+        "session_start": 1,
+        "prompt": 1,
+        "session_end": 1
+      }
+    }
+  ],
+  "observacao": "Tempo de parede inclui a latência da API (varia muito entre rodadas); por isso o critério usa o tempo fora da API que o próprio Claude Code reporta. A sessão roda num diretório temporário, sem servidores MCP (--strict-mcp-config) e sem as variáveis da sessão do app desktop."
+}

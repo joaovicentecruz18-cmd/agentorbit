@@ -179,6 +179,20 @@ describe('uninstall', () => {
     expect(sha(bytes())).toBe(h);
   });
 
+  it.each([
+    ['hooks vazio', '{\n  "model": "opus",\n  "hooks": {}\n}\n'],
+    ['evento com lista vazia', '{\n  "hooks": {\n    "PostToolUse": []\n  }\n}\n'],
+    ['lista vazia ao lado de hook do usuário', '{"hooks":{"Stop":[],"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"x"}]}]}}'],
+  ])('restaura byte a byte com contêineres de hooks vazios do usuário (%s)', (_nome, original) => {
+    put(original);
+    const h = sha(bytes());
+    install(opts());
+    install(opts());
+    const r = uninstall(un());
+    expect(r.restoredFrom).toBeDefined();
+    expect(sha(bytes())).toBe(h);
+  });
+
   it('restaura após install repetido', () => {
     put('{"model":"opus"}');
     const h = sha(bytes());

@@ -99,10 +99,11 @@ Validado em 02/12/2026 com o hook instalado de verdade: sessão no app desktop (
 | 2 | Ordem `PreToolUse(Agent)` → `SubagentStart` | **Confirmado.** PreToolUse vem antes; o intervalo chegou a ~3 s (o modelo emite as chamadas em sequência e elas são lançadas juntas). Dentro da janela de 2 min. |
 | 3 | `agent_type` igual a `subagent_type` | **Confirmado** para `Explore` e `general-purpose` (mesma grafia). Tipos customizados: ainda não observado. |
 | 4 | Segundo plano (`async_launched`) | **Confirmado.** `PostToolUse(Agent)` chega ~20 ms depois do lançamento com `status: "async_launched"`; `SubagentStop` chega depois, ao terminar. Neste ambiente **todas** as chamadas `Agent` voltaram `async_launched`: o fim da lua vem do `SubagentStop`. |
-| 5 | Orçamento de 1,5 s do `SessionEnd` em hook async | Pendente: aparece quando uma sessão terminar. O hook já se limita a 1,5 s. |
+| 5 | Orçamento de 1,5 s do `SessionEnd` em hook async | **Confirmado (02/12/2026, `claude -p`, 8 de 8 sessões).** O `SessionEnd` chega e grava (no spool, com o servidor fora do ar). O Claude Code espera o hook terminar antes de sair: +~100 ms no tempo total da sessão, bem dentro de 1,5 s. |
 | 6 | Forma exec no Windows com espaços no caminho | **Confirmado.** `command` = `C:\Program Files\nodejs\node.exe` + `args` funciona. |
-| 7 | `model` no `SessionStart` | Pendente: a sessão de teste começou antes do install. |
+| 7 | `model` no `SessionStart` | **Confirmado (02/12/2026, dados reais).** A primeira sessão depois do install trouxe `model: "claude-opus-5-5"`. |
 | 8 | Formato dos transcripts (backfill) | Pendente (não usado ainda). Interno e não documentado: linhas `assistant` com `message.model` e blocos `tool_use` (`name: "Agent"`, `input.subagent_type`); subagentes em `<sessão>/subagents/agent-<id>.jsonl`. Tratar como frágil. |
+| 9 | Subagente retomado com SendMessage (app desktop) | **Confirmado (02/12/2026, dados reais).** Depois do `SubagentStop`, a retomada gera outro `SubagentStart` com o **mesmo `agent_id`**. Não é tarefa nova: a lua volta a girar. Tratado em `state-machine.ts`/`ingest.ts` (ver `decisoes.md`, "Etapa 5 — aceite"). |
 
 Outras observações dos eventos reais:
 

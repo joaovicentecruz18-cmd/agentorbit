@@ -197,7 +197,10 @@ function applyTaskSignal(db: Db, id: string, signal: TaskSignal, ts: number, r: 
     | undefined;
   if (!row) return;
   const prev = row.status;
-  const next = nextTaskStatus(prev, signal);
+  // Reabertura (start posterior ao fim, subagente retomado com o mesmo agent_id): volta a running,
+  // ended_at/duration_ms zeram, total_tasks NÃO muda (a linha já existe) e total_errors acompanha
+  // errorDelta (sai de erro: -1; se terminar em erro de novo: +1).
+  const next = nextTaskStatus(prev, signal, { ts, endedAt: row.ended_at });
   let ended: number | null;
   if (!isTerminal(next)) ended = null;
   else if (!isTerminal(prev) || (prev === 'interrupted' && next !== 'interrupted')) ended = ts;

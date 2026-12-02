@@ -1,0 +1,267 @@
+{
+  "name": "uninstall",
+  "critério": "uninstall devolve o settings.json byte a byte idêntico ao original/backup, mesmo após install repetido",
+  "ok": true,
+  "checks": [
+    {
+      "name": "conteúdo do usuário (4 espaços, CRLF, sem quebra final)",
+      "ok": true,
+      "detail": "original=0a9ef2b781 uninstall=0a9ef2b781 backup=0a9ef2b781 install×3 estável"
+    },
+    {
+      "name": "conteúdo do usuário (tabs, LF, BOM)",
+      "ok": true,
+      "detail": "original=b2fbd1bded uninstall=b2fbd1bded backup=b2fbd1bded install×3 estável"
+    },
+    {
+      "name": "conteúdo do usuário (2 espaços, LF, quebra final)",
+      "ok": true,
+      "detail": "original=44654e747d uninstall=44654e747d backup=44654e747d install×3 estável"
+    },
+    {
+      "name": "arquivo ausente",
+      "ok": true,
+      "detail": "original=ausente uninstall=ausente backup=e3b0c44298 install×3 estável"
+    },
+    {
+      "name": "arquivo vazio (0 bytes)",
+      "ok": true,
+      "detail": "original=e3b0c44298 uninstall=e3b0c44298 backup=e3b0c44298 install×3 estável"
+    },
+    {
+      "name": "arquivo só com espaços e quebras",
+      "ok": true,
+      "detail": "original=0197e85204 uninstall=0197e85204 backup=0197e85204 install×3 estável"
+    },
+    {
+      "name": "objeto vazio {}",
+      "ok": true,
+      "detail": "original=ca3d163bab uninstall=ca3d163bab backup=ca3d163bab install×3 estável"
+    },
+    {
+      "name": "lista vazia do usuário num evento nosso (\"PostToolUse\": [])",
+      "ok": true,
+      "detail": "original=2aae71e587 uninstall=2aae71e587 backup=2aae71e587 install×3 estável"
+    },
+    {
+      "name": "\"hooks\": {} vazio do usuário",
+      "ok": true,
+      "detail": "original=967c83debe uninstall=967c83debe backup=967c83debe install×3 estável"
+    }
+  ],
+  "dados": [
+    {
+      "cenário": "conteúdo do usuário (4 espaços, CRLF, sem quebra final)",
+      "sha256Original": "0a9ef2b78141e908389493ae17c0fc271bb1c488a70959df17c2c13eee41f3df",
+      "sha256AposInstall": "a56fe4e9d35ef3494b82a6c929d15fdc80fa34b55b1edac78a6b16793f0357f1",
+      "sha256AposInstallRepetido": [
+        "a56fe4e9d35ef3494b82a6c929d15fdc80fa34b55b1edac78a6b16793f0357f1",
+        "a56fe4e9d35ef3494b82a6c929d15fdc80fa34b55b1edac78a6b16793f0357f1"
+      ],
+      "sha256Backup": "0a9ef2b78141e908389493ae17c0fc271bb1c488a70959df17c2c13eee41f3df",
+      "sha256AposUninstall": "0a9ef2b78141e908389493ae17c0fc271bb1c488a70959df17c2c13eee41f3df",
+      "sha256AposSegundoUninstall": "0a9ef2b78141e908389493ae17c0fc271bb1c488a70959df17c2c13eee41f3df",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "conteúdo do usuário (tabs, LF, BOM)",
+      "sha256Original": "b2fbd1bded792f3633b6eb7e63fd11ead1f2b6f8c2561d4138d060e6682faec0",
+      "sha256AposInstall": "a73b093fc71226aef880596352c23aefa613e372ac1b42064cc7c5db3cc43bf2",
+      "sha256AposInstallRepetido": [
+        "a73b093fc71226aef880596352c23aefa613e372ac1b42064cc7c5db3cc43bf2",
+        "a73b093fc71226aef880596352c23aefa613e372ac1b42064cc7c5db3cc43bf2"
+      ],
+      "sha256Backup": "b2fbd1bded792f3633b6eb7e63fd11ead1f2b6f8c2561d4138d060e6682faec0",
+      "sha256AposUninstall": "b2fbd1bded792f3633b6eb7e63fd11ead1f2b6f8c2561d4138d060e6682faec0",
+      "sha256AposSegundoUninstall": "b2fbd1bded792f3633b6eb7e63fd11ead1f2b6f8c2561d4138d060e6682faec0",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "conteúdo do usuário (2 espaços, LF, quebra final)",
+      "sha256Original": "44654e747d551433364192de454224bcaba6b1b7f170b3fc5fa3e335671b502e",
+      "sha256AposInstall": "f01aa39908b28bab7d218f28a3ff635c0e75681b81638fd461749c09a277570b",
+      "sha256AposInstallRepetido": [
+        "f01aa39908b28bab7d218f28a3ff635c0e75681b81638fd461749c09a277570b",
+        "f01aa39908b28bab7d218f28a3ff635c0e75681b81638fd461749c09a277570b"
+      ],
+      "sha256Backup": "44654e747d551433364192de454224bcaba6b1b7f170b3fc5fa3e335671b502e",
+      "sha256AposUninstall": "44654e747d551433364192de454224bcaba6b1b7f170b3fc5fa3e335671b502e",
+      "sha256AposSegundoUninstall": "44654e747d551433364192de454224bcaba6b1b7f170b3fc5fa3e335671b502e",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "arquivo ausente",
+      "sha256Original": "ausente",
+      "sha256AposInstall": "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+      "sha256AposInstallRepetido": [
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101"
+      ],
+      "sha256Backup": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sha256AposUninstall": "ausente",
+      "sha256AposSegundoUninstall": "ausente",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "arquivo vazio (0 bytes)",
+      "sha256Original": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sha256AposInstall": "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+      "sha256AposInstallRepetido": [
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101"
+      ],
+      "sha256Backup": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sha256AposUninstall": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sha256AposSegundoUninstall": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "arquivo só com espaços e quebras",
+      "sha256Original": "0197e8520491d4c8c767893649131583331c887fc0ea368ba31fe4d1321b9756",
+      "sha256AposInstall": "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+      "sha256AposInstallRepetido": [
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101"
+      ],
+      "sha256Backup": "0197e8520491d4c8c767893649131583331c887fc0ea368ba31fe4d1321b9756",
+      "sha256AposUninstall": "0197e8520491d4c8c767893649131583331c887fc0ea368ba31fe4d1321b9756",
+      "sha256AposSegundoUninstall": "0197e8520491d4c8c767893649131583331c887fc0ea368ba31fe4d1321b9756",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "objeto vazio {}",
+      "sha256Original": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sha256AposInstall": "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+      "sha256AposInstallRepetido": [
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101",
+        "48f8f0409fc2fcbec9094db8d9169215265359c21117242039e9d044f898a101"
+      ],
+      "sha256Backup": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sha256AposUninstall": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sha256AposSegundoUninstall": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "lista vazia do usuário num evento nosso (\"PostToolUse\": [])",
+      "sha256Original": "2aae71e5878caaa6c144d3e94d01692ecf246cd2fd4388130b54aaf590788ca6",
+      "sha256AposInstall": "d447b35230a7971d4a40a2efd28ec609d3780c69e9b8240c28458824f43ec50e",
+      "sha256AposInstallRepetido": [
+        "d447b35230a7971d4a40a2efd28ec609d3780c69e9b8240c28458824f43ec50e",
+        "d447b35230a7971d4a40a2efd28ec609d3780c69e9b8240c28458824f43ec50e"
+      ],
+      "sha256Backup": "2aae71e5878caaa6c144d3e94d01692ecf246cd2fd4388130b54aaf590788ca6",
+      "sha256AposUninstall": "2aae71e5878caaa6c144d3e94d01692ecf246cd2fd4388130b54aaf590788ca6",
+      "sha256AposSegundoUninstall": "2aae71e5878caaa6c144d3e94d01692ecf246cd2fd4388130b54aaf590788ca6",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    },
+    {
+      "cenário": "\"hooks\": {} vazio do usuário",
+      "sha256Original": "967c83debe2fcd024126fe227e68ef46087afedd0da083bb431712a230fe17bc",
+      "sha256AposInstall": "32b4d4681cab2502929df48362815450092987957fdf227c0a15355b3a989aee",
+      "sha256AposInstallRepetido": [
+        "32b4d4681cab2502929df48362815450092987957fdf227c0a15355b3a989aee",
+        "32b4d4681cab2502929df48362815450092987957fdf227c0a15355b3a989aee"
+      ],
+      "sha256Backup": "967c83debe2fcd024126fe227e68ef46087afedd0da083bb431712a230fe17bc",
+      "sha256AposUninstall": "967c83debe2fcd024126fe227e68ef46087afedd0da083bb431712a230fe17bc",
+      "sha256AposSegundoUninstall": "967c83debe2fcd024126fe227e68ef46087afedd0da083bb431712a230fe17bc",
+      "eventosInstalados": 10,
+      "conteúdoDoUsuárioPreservadoNoInstall": true,
+      "installIdempotente": true,
+      "códigosDeSaída": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "ok": true
+    }
+  ],
+  "geradoEm": "2026-12-02T22:12:17.274Z",
+  "ambiente": {
+    "node": "v24.16.0",
+    "so": "Windows_NT 10.0.26200",
+    "plataforma": "win32/x64"
+  }
+}

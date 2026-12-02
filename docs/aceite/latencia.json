@@ -1,0 +1,36 @@
+{
+  "criterio": "evento real → tela < 1 s (ts do hook → servidor → quadro desenhado), p95",
+  "ok": true,
+  "data": "2026-12-02T22:02:12.597Z",
+  "navegador": "Chrome/158.0.8127.107",
+  "maquina": {
+    "os": "Windows_NT 10.0.26200",
+    "cpu": "AMD Ryzen 7 5800X 8-Core Processor             ",
+    "node": "v24.16.0"
+  },
+  "eventosEnviados": 81,
+  "primeiroQuadroMs": 2423.6,
+  "latenciaMs": {
+    "count": 81,
+    "hookToServer": {
+      "p50": 18,
+      "p95": 33
+    },
+    "serverToRender": {
+      "p50": 6,
+      "p95": 17
+    },
+    "total": {
+      "p50": 24,
+      "p95": 46
+    }
+  },
+  "processoDoHookMs": {
+    "n": 81,
+    "p50": 145.6,
+    "p95": 190,
+    "max": 230.8
+  },
+  "falhasDoHook": [],
+  "observacao": "total = ts gravado pelo hook → confirmação do navegador depois do primeiro quadro que desenhou o evento. processoDoHookMs = do spawn à saída do processo do hook (inclui a partida do Node); o Claude Code roda o hook em modo async."
+}

@@ -38,6 +38,13 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.sb-toggle:focus-visible,
+.sb-tab:focus-visible,
+.sb-panel:focus-visible,
+.feed-row:focus-visible,
+.feed-toggle:focus-visible {
+  outline-offset: -2px;
+}
 
 .hud-sidebar {
   position: absolute;
@@ -46,6 +53,7 @@
   bottom: 12px;
   width: 300px;
   max-width: calc(100vw - 24px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   border-radius: 10px;
@@ -81,11 +89,13 @@
   width: 100%;
 }
 .sb-tabs {
+  flex: none;
   display: flex;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .sb-tab {
   flex: 1;
+  min-width: 0;
   padding: 8px 2px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -217,7 +227,7 @@ kbd {
 .hud-select {
   width: 100%;
   padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.45);
   border-radius: 6px;
   background: #12121f;
   color: var(--fg);
@@ -258,7 +268,7 @@ kbd {
   flex: none;
   width: 38px;
   height: 22px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.55);
   border-radius: 999px;
   background: #1c1c2c;
   cursor: pointer;
@@ -312,11 +322,16 @@ kbd {
   display: flex;
   flex-direction: column;
   border-radius: 10px;
-  background: rgba(9, 9, 18, 0.7);
+  background: rgba(9, 9, 18, 0.8);
   pointer-events: auto;
   font-size: 12px;
 }
+.hud-feed.collapsed {
+  width: auto;
+}
 .feed-head {
+  flex: none;
+  gap: 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -408,7 +423,9 @@ button.feed-row:hover {
   position: fixed;
   top: 0;
   left: 0;
-  max-width: 280px;
+  max-width: min(280px, calc(100vw - 8px));
+  max-height: calc(100vh - 8px);
+  overflow: hidden;
   padding: 8px 10px;
   border-radius: 8px;
   pointer-events: none;
@@ -428,6 +445,47 @@ button.feed-row:hover {
 }
 .tt-v {
   overflow-wrap: anywhere;
+}
+
+/* 900–1200px: feed mais estreito para caber ao lado da barra lateral */
+@media (max-width: 1199px) {
+  .hud-feed {
+    width: 260px;
+  }
+  .hud-sidebar {
+    width: 280px;
+  }
+  .f-who {
+    max-width: 64px;
+  }
+}
+
+/* < 900px: um painel por vez; painéis ficam abaixo do banner SIMULAÇÃO */
+@media (max-width: 899px) {
+  .hud-sidebar {
+    top: 44px;
+    bottom: 8px;
+    left: 8px;
+    width: min(300px, calc(100vw - 16px));
+  }
+  .hud-sidebar.collapsed {
+    width: 40px;
+  }
+  .hud-feed {
+    right: 8px;
+    width: min(320px, calc(100vw - 64px));
+    max-width: none;
+  }
+  .hud-feed.collapsed {
+    width: auto;
+  }
+}
+
+/* Altura pequena: rolagem dentro dos painéis, botões de recolher sempre visíveis */
+@media (max-height: 599px) {
+  .hud-feed {
+    max-height: calc(100vh - 62px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

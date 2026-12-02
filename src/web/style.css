@@ -167,6 +167,14 @@ body.hud-hidden #empty {
   display: none;
 }
 
+@media (max-width: 599px) {
+  #sim-banner {
+    padding: 4px 10px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}
+
 [hidden] {
   display: none !important;
 }

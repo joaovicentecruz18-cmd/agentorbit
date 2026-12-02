@@ -12,11 +12,16 @@ import moonVert from './shaders/moon.vert.glsl?raw';
 const TAU = Math.PI * 2;
 const SPAWN_S = 0.8;
 const SPIRAL_S = 2.5;
+const SPIRAL_S_FAR = 4.0; // planetas distantes (r ~ 73): mais tempo e menos voltas
+const FAR_R0 = 73;
 const AFTERGLOW_S = 0.8;
 const DISSOLVE_S = 1.0;
 const SPIRAL_END_R = 4.2;
 const TRAIL_POINTS = 40;
 const TRAIL_STEP_S = 0.02;
+
+/** Rastros vivos ao mesmo tempo: cada um fica mais curto e fraco (1/sqrt(n)). */
+let activeTrails = 0;
 
 export type MoonEnd = 'completed' | 'error' | 'interrupted';
 type Phase = 'spawn' | 'orbit' | 'spiral' | 'afterglow' | 'dissolve' | 'fade';
@@ -48,6 +53,8 @@ export class MoonView {
   private r0 = 0;
   private a0 = 0;
   private y0 = 0;
+  private spiralS = SPIRAL_S;
+  private turns = 1.25;
   // rastro
   private trail: THREE.Line | null = null;
   private trailPos: Float32Array | null = null;
@@ -121,6 +128,9 @@ export class MoonView {
       this.r0 = Math.hypot(p.x, p.z);
       this.a0 = Math.atan2(p.z, p.x);
       this.y0 = p.y;
+      const far = THREE.MathUtils.clamp((this.r0 - 12) / (FAR_R0 - 12), 0, 1);
+      this.spiralS = SPIRAL_S + (SPIRAL_S_FAR - SPIRAL_S) * far;
+      this.turns = 1.25 - 0.4 * far;
       this.createTrail();
     } else if (status === 'error') {
       this.phase = 'dissolve';
@@ -151,6 +161,7 @@ export class MoonView {
     this.trailPos = pos;
     this.trailCol = col;
     this.parent.add(this.trail);
+    activeTrails++;
   }
 
   private updateTrail(dt: number, fade: number, push: boolean): void {
@@ -171,8 +182,12 @@ export class MoonView {
       pos[(n - 1) * 3 + 2] = p.z;
       (trail.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
+    const load = 1 / Math.sqrt(Math.max(1, activeTrails));
+    const len = Math.max(0.3, load);
     for (let i = 0; i < n; i++) {
-      const w = (i / (n - 1)) ** 2 * fade * 0.9;
+      const t = i / (n - 1);
+      const tt = Math.min(1, Math.max(0, (t - (1 - len)) / len));
+      const w = tt * tt * fade * 0.9 * load;
       col[i * 3] = (0.55 + 0.45 * (i / n)) * w;
       col[i * 3 + 1] = 0.45 * w;
       col[i * 3 + 2] = (0.3 - 0.1 * (i / n)) * w;
@@ -196,9 +211,9 @@ export class MoonView {
     const g = this.group.position;
 
     if (this.phase === 'spiral') {
-      const k = Math.min(1, this.t / SPIRAL_S);
+      const k = Math.min(1, this.t / this.spiralS);
       const r = SPIRAL_END_R + (this.r0 - SPIRAL_END_R) * (1 - k ** 1.4);
-      const a = this.a0 + TAU * 1.25 * k ** 1.6;
+      const a = this.a0 + TAU * this.turns * k ** 1.6;
       const yk = (1 - k) * (1 - k);
       g.set(Math.cos(a) * r, this.y0 * yk, Math.sin(a) * r);
       this.scale = 1 - 0.6 * THREE.MathUtils.smoothstep(k, 0.8, 1);
@@ -249,6 +264,7 @@ export class MoonView {
     this.label.element.remove();
     this.material.dispose();
     if (this.trail) {
+      activeTrails = Math.max(0, activeTrails - 1);
       this.trail.removeFromParent();
       this.trail.geometry.dispose();
       (this.trail.material as THREE.Material).dispose();

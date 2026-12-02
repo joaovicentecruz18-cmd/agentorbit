@@ -47,6 +47,26 @@ describe('nextTaskStatus', () => {
   });
 });
 
+describe('reabertura por start posterior', () => {
+  it.each<TaskStatus>(['completed', 'error', 'interrupted'])('%s + start depois do fim → running', (from) => {
+    expect(nextTaskStatus(from, 'start', { ts: 2000, endedAt: 1000 })).toBe('running');
+  });
+  it.each<TaskStatus>(['completed', 'error', 'interrupted'])('%s + start atrasado (ts <= fim) não reabre', (from) => {
+    expect(nextTaskStatus(from, 'start', { ts: 1000, endedAt: 1000 })).toBe(from);
+    expect(nextTaskStatus(from, 'start', { ts: 500, endedAt: 1000 })).toBe(from);
+  });
+  it('sem contexto ou sem ended_at, não reabre', () => {
+    expect(nextTaskStatus('completed', 'start')).toBe('completed');
+    expect(nextTaskStatus('completed', 'start', { ts: 2000, endedAt: null })).toBe('completed');
+  });
+  it('outros sinais não reabrem', () => {
+    expect(nextTaskStatus('completed', 'activity', { ts: 2000, endedAt: 1000 })).toBe('completed');
+  });
+  it('running + start segue running', () => {
+    expect(nextTaskStatus('running', 'start', { ts: 2000, endedAt: null })).toBe('running');
+  });
+});
+
 describe('agentStatus', () => {
   const base = { running: 1, lastEventAt: 1000, lastErrorAt: null, now: 2000, idleAfterMs: 30_000, errorFlashMs: 5000 };
 
