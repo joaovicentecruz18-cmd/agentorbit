@@ -38,8 +38,10 @@ const KINDS: readonly Kind[] = [
 ];
 
 const PROJECTS = ['sim-projeto-a', 'sim-projeto-b', 'sim-projeto-c'] as const;
-const TASK_TOOLS = ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash'] as const;
-const MAIN_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Bash'] as const;
+const TASK_TOOLS = ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash', 'Skill'] as const;
+const MAIN_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Bash', 'Skill', 'Skill'] as const;
+/** Skills fictícias (a ferramenta Skill chamada pelo agente principal e por subagentes). */
+const SKILLS = ['sim-pdf', 'sim-commit', 'sim-review', 'sim-deploy', 'sim-docx', 'sim-test-plan', 'sim-refactor-guide', 'sim-plugin:lint'] as const;
 const FILE_TOOLS: readonly string[] = ['Read', 'Edit', 'Write'];
 const BASH_DESCRIPTIONS = ['sim: rodar testes', 'sim: listar arquivos', 'sim: checar tipos', 'sim: compilar', 'sim: ver status'];
 const TASK_VERBS = ['explorar', 'revisar', 'implementar', 'testar', 'documentar', 'refatorar'];
@@ -150,6 +152,7 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
   const toolFields = (tool: string): Partial<WireEvent> => {
     if (FILE_TOOLS.includes(tool)) return { target: `src/modulo-${int(1, 40)}.ts` };
     if (tool === 'Bash') return { description: pick(BASH_DESCRIPTIONS) };
+    if (tool === 'Skill') return { skill: pick(SKILLS) };
     return {};
   };
 
@@ -158,7 +161,7 @@ export function createSimulator(opts: SimulatorOptions): Simulator {
     const toolUseId = `toolu_sim${seed}${run}_${idN++}`;
     const dur = range(P.toolDur);
     const fields = toolFields(tool);
-    const failed = rng() < failChance;
+    const failed = rng() < (tool === 'Skill' ? Math.max(failChance, 0.12) : failChance); // skills falham mais, para a cena ter erro
     at(ts, (t) => emit(t, 'tool_start', s, { ...who, tool, toolUseId, ...fields }));
     at(ts + dur, (t) =>
       emit(t, failed ? 'tool_error' : 'tool_end', s, { ...who, tool, toolUseId, ...fields, durationMs: dur }),

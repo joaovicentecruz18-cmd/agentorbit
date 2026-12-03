@@ -71,7 +71,7 @@ export type FeedLine = {
 /** Texto de uma linha do feed. Só usa campos já sanitizados pelo hook. */
 export function describeEvent(ev: FeedEvent): FeedLine {
   const who = ev.agent ?? 'principal';
-  const tool = ev.tool ?? 'ferramenta';
+  const tool = ev.tool === 'Skill' && ev.skill ? `Skill ${ev.skill}` : (ev.tool ?? 'ferramenta');
   switch (ev.kind) {
     case 'session_start':
       return { who: 'principal', what: 'sessão iniciada', detail: ev.project, tone: 'accent' };

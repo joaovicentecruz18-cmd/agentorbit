@@ -3,7 +3,7 @@
 // Eventos async chegam fora de ordem; tudo aqui tolera isso.
 import type { StatementSync } from 'node:sqlite';
 import type { WireEvent } from '../../hook/sanitize.mjs';
-import { AGENT_TOOLS, modelFamily, validateWireEvent } from '../../hook/sanitize.mjs';
+import { AGENT_TOOLS, SKILL_TOOL, modelFamily, validateWireEvent } from '../../hook/sanitize.mjs';
 import { transaction, type Db } from './db.ts';
 import { fnv1a32 } from './seed.ts';
 import { errorDelta, isTerminal, nextTaskStatus, type TaskSignal, type TaskStatus } from './state-machine.ts';
@@ -17,6 +17,7 @@ export type ApplyResult = {
   sessions: Set<string>;
   tasks: Set<string>;
   agents: Set<string>;
+  skills: Set<string>;
 };
 
 type SpawnRow = {
@@ -63,7 +64,7 @@ export function applyEvent(db: Db, input: unknown, now: number = Date.now()): Ap
 }
 
 function applyValidated(db: Db, ev: WireEvent, now: number): ApplyResult {
-  const r: ApplyResult = { duplicate: false, event: ev, sessions: new Set(), tasks: new Set(), agents: new Set() };
+  const r: ApplyResult = { duplicate: false, event: ev, sessions: new Set(), tasks: new Set(), agents: new Set(), skills: new Set() };
   const isAgentTool = ev.tool !== undefined && AGENT_TOOLS.includes(ev.tool);
   const status = ev.kind === 'tool_end' ? 'ok' : ev.kind === 'tool_error' ? (ev.interrupted ? 'interrupted' : 'error') : null;
   const target = isAgentTool ? (ev.subagentType ?? null) : (ev.target ?? null);
@@ -71,11 +72,11 @@ function applyValidated(db: Db, ev: WireEvent, now: number): ApplyResult {
   const inserted = q(
     db,
     `INSERT OR IGNORE INTO events
-       (event_uid, ts, received_at, session_id, project, agent, task_id, kind, tool, target, detail, status, duration_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (event_uid, ts, received_at, session_id, project, agent, task_id, kind, tool, skill, target, detail, status, duration_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     ev.uid, ev.ts, now, ev.session, ev.project ?? null, ev.agentType ?? null, ev.agentId ?? null,
-    ev.kind, ev.tool ?? null, target, ev.description ?? null, status, ev.durationMs ?? null,
+    ev.kind, ev.tool ?? null, ev.tool === SKILL_TOOL ? (ev.skill ?? null) : null, target, ev.description ?? null, status, ev.durationMs ?? null,
   );
   if (Number(inserted.changes) === 0) {
     r.duplicate = true;
@@ -83,6 +84,7 @@ function applyValidated(db: Db, ev: WireEvent, now: number): ApplyResult {
   }
 
   touchSession(db, ev, r);
+  if (ev.tool === SKILL_TOOL && ev.skill) recordSkill(db, ev, ev.skill, r);
 
   switch (ev.kind) {
     case 'session_start':
@@ -127,11 +129,42 @@ function applyValidated(db: Db, ev: WireEvent, now: number): ApplyResult {
   if ((ev.kind === 'tool_start' || ev.kind === 'tool_end' || ev.kind === 'tool_error') && ev.agentId && ev.agentType) {
     ensureTask(db, ev.agentId, ev.agentType, ev, 'activity', r);
     if (ev.kind === 'tool_start') q(db, 'UPDATE tasks SET tool_calls = tool_calls + 1 WHERE id = ?').run(ev.agentId);
-    if (ev.kind === 'tool_error' && !ev.interrupted) {
-      q(db, 'UPDATE agents SET last_error_at = MAX(COALESCE(last_error_at, 0), ?) WHERE name = ?').run(ev.ts, ev.agentType);
-    }
+    // Erro de ferramenta (ex.: Bash com código ≠ 0) é normal no trabalho: não marca o planeta. Só tarefa com erro (adjustErrors).
   }
   return r;
+}
+
+/** Skill: uso conta no tool_start, erro no tool_error (interrupção não é erro). A posição (slot) nunca muda. */
+function recordSkill(db: Db, ev: WireEvent, name: string, r: ApplyResult): void {
+  if (ev.kind !== 'tool_start' && ev.kind !== 'tool_end' && ev.kind !== 'tool_error') return;
+  q(
+    db,
+    `INSERT OR IGNORE INTO skills (name, slot, installed, first_seen)
+     VALUES (?, (SELECT COALESCE(MAX(slot) + 1, 0) FROM skills), 0, ?)`,
+  ).run(name, ev.ts);
+  if (ev.kind === 'tool_start') {
+    q(
+      db,
+      `UPDATE skills SET uses = uses + 1, running = running + 1, first_seen = MIN(first_seen, ?),
+         last_used_at = MAX(COALESCE(last_used_at, 0), ?) WHERE name = ?`,
+    ).run(ev.ts, ev.ts, name);
+  } else {
+    const err = ev.kind === 'tool_error' && !ev.interrupted ? 1 : 0;
+    q(
+      db,
+      `UPDATE skills SET errors = errors + ?, running = MAX(0, running - 1), first_seen = MIN(first_seen, ?),
+         last_used_at = MAX(COALESCE(last_used_at, 0), ?) WHERE name = ?`,
+    ).run(err, ev.ts, ev.ts, name);
+  }
+  r.skills.add(name);
+}
+
+/** Skills com execução "aberta" há staleMs sem evento (fim perdido) deixam de contar como em andamento. */
+export function reapStaleSkills(db: Db, now: number, staleMs: number): string[] {
+  const rows = q(db, 'SELECT name FROM skills WHERE running > 0 AND COALESCE(last_used_at, 0) < ?').all(now - staleMs) as { name: string }[];
+  if (rows.length === 0) return [];
+  q(db, 'UPDATE skills SET running = 0 WHERE running > 0 AND COALESCE(last_used_at, 0) < ?').run(now - staleMs);
+  return rows.map((x) => x.name);
 }
 
 function touchSession(db: Db, ev: WireEvent, r: ApplyResult): void {
@@ -325,9 +358,45 @@ function pairByRef(db: Db, taskId: string, r: ApplyResult): void {
     | undefined;
   if (!task) return;
   if (spawn.task_id) unbind(db, spawn.tool_use_id, spawn.task_id);
-  if (task.tool_use_id) unbind(db, task.tool_use_id, taskId);
+  if (task.tool_use_id) {
+    const wrong = getSpawn(db, task.tool_use_id);
+    unbind(db, task.tool_use_id, taskId);
+    // o fim (erro, interrupção, conclusão) que veio da chamada errada não é desta tarefa
+    if (wrong && isSpawnEnd(wrong.status)) resetTaskFromEvents(db, taskId, r);
+  }
   bind(db, { ...spawn, task_id: null }, taskId, r);
   tryPair(db, task.session_id, task.agent, r);
+}
+
+function isSpawnEnd(status: string | null): boolean {
+  return status === 'completed' || status === 'error' || status === 'interrupted';
+}
+
+/** Volta a tarefa ao que os próprios eventos dizem: concluída se houve SubagentStop, senão em andamento. */
+function resetTaskFromEvents(db: Db, taskId: string, r: ApplyResult): void {
+  const row = q(db, 'SELECT agent, status, started_at, last_event_at FROM tasks WHERE id = ?').get(taskId) as
+    | (Pick<TaskRow, 'agent' | 'status' | 'started_at'> & { last_event_at: number })
+    | undefined;
+  if (!row) return;
+  const stop = q(db, `SELECT MAX(ts) AS ts FROM events WHERE task_id = ? AND kind = 'subagent_stop'`).get(taskId) as { ts: number | null };
+  const next: TaskStatus = stop.ts === null ? 'running' : 'completed';
+  const ended = stop.ts === null ? null : Math.max(stop.ts, row.started_at);
+  q(db, 'UPDATE tasks SET status = ?, ended_at = ?, duration_ms = ? WHERE id = ?').run(
+    next,
+    ended,
+    ended === null ? null : ended - row.started_at,
+    taskId,
+  );
+  adjustErrors(db, row.agent, errorDelta(row.status, next), row.last_event_at);
+  if (errorDelta(row.status, next) < 0) {
+    q(
+      db,
+      `UPDATE agents SET last_error_at = (SELECT MAX(COALESCE(t.ended_at, t.last_event_at)) FROM tasks t
+         WHERE t.agent = agents.name AND t.status IN ('error', 'interrupted')) WHERE name = ?`,
+    ).run(row.agent);
+  }
+  r.tasks.add(taskId);
+  r.agents.add(row.agent);
 }
 
 /**
@@ -357,8 +426,9 @@ function tryPair(db: Db, session: string, agent: string, r: ApplyResult): void {
        WHERE session_id = ? AND subagent_type = ? AND task_id IS NULL
          AND (agent_ref IS NULL OR agent_ref = ?)
          AND ts BETWEEN ? AND ?
+         AND (ended_at IS NULL OR ended_at >= ?)  -- chamada que já terminou antes da tarefa começar não a gerou
        ORDER BY ts, rowid LIMIT 1`,
-    ).get(session, agent, t.id, t.started_at - PAIR_WINDOW_MS, t.started_at + PAIR_WINDOW_MS) as SpawnRow | undefined;
+    ).get(session, agent, t.id, t.started_at - PAIR_WINDOW_MS, t.started_at + PAIR_WINDOW_MS, t.started_at) as SpawnRow | undefined;
     if (spawn) bind(db, spawn, t.id, r);
   }
 }
@@ -373,6 +443,7 @@ export function reapStaleTasks(db: Db, now: number, staleMs: number): string[] {
       sessions: new Set(),
       tasks: new Set(),
       agents: new Set(),
+      skills: new Set(),
     };
     for (const row of rows) applyTaskSignal(db, row.id, 'stale', now, r);
     return rows.map((row) => row.id);

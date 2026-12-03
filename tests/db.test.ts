@@ -18,7 +18,7 @@ describe('migrações', () => {
     expect(schemaVersion(db)).toBe(MIGRATIONS.length);
     expect(row<{ journal_mode: string }>(db, 'PRAGMA journal_mode').journal_mode).toBe('wal');
     const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`).all() as { name: string }[];
-    expect(tables.map((t) => t.name)).toEqual(['agents', 'catalog', 'events', 'sessions', 'spawns', 'tasks']);
+    expect(tables.map((t) => t.name)).toEqual(['agents', 'catalog', 'events', 'sessions', 'skills', 'spawns', 'tasks']);
   });
 
   it('reabrir não reaplica nem perde dados', () => {

@@ -7,9 +7,9 @@ import { join, resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { catalogViews, readCatalogDir, syncCatalog } from '../core/catalog.ts';
+import { catalogViews, readCatalogDir, readSkillsDir, skillViews, syncCatalog, syncSkills } from '../core/catalog.ts';
 import { openDb, type Db } from '../core/db.ts';
-import { applyEvent, reapStaleTasks } from '../core/ingest.ts';
+import { applyEvent, reapStaleSkills, reapStaleTasks } from '../core/ingest.ts';
 import type { Paths } from '../core/paths.ts';
 import { drainSpool } from '../core/spool.ts';
 import { applyStrict } from '../core/strict.ts';
@@ -178,6 +178,8 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
       const claudeHome = opts.claudeHome ?? (process.env.AGENTORBIT_CLAUDE_HOME || join(homedir(), '.claude'));
       const defs = readCatalogDir(join(claudeHome, 'agents'));
       if (defs && syncCatalog(db, defs, now()) && broadcast) hub.broadcast({ type: 'catalog', catalog: catalogViews(db) });
+      const skills = readSkillsDir(join(claudeHome, 'skills'));
+      if (skills && syncSkills(db, skills, now()) && broadcast) hub.broadcast({ type: 'skills', skills: skillViews(db) });
     } catch {
       // tenta de novo no próximo ciclo
     }
@@ -207,6 +209,8 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
     timers.push(
       setInterval(() => {
         try {
+          const stale = reapStaleSkills(db, now(), config.staleTaskMs);
+          if (stale.length > 0) hub.broadcast({ type: 'skills', skills: skillViews(db) });
           const ids = reapStaleTasks(db, now(), config.staleTaskMs);
           if (ids.length === 0) return;
           const tasks = taskViews(db, ids);

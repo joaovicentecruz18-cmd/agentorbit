@@ -63,3 +63,38 @@
 .label.error {
   color: #fca5a5;
 }
+
+/* Rótulos do arco de skills: largura zero (o texto nasce ao lado do nó, à direita). */
+.label.skill {
+  width: 0;
+  height: 0;
+  overflow: visible;
+  text-align: left;
+  opacity: 0.9;
+}
+.label.skill .txt {
+  position: absolute;
+  left: var(--off, 11px);
+  top: 0;
+  transform: translateY(-50%);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  transition: color 0.3s ease, opacity 0.3s ease;
+}
+.label.skill.used .txt {
+  color: var(--gold-dim);
+}
+.label.skill.plugin .txt {
+  font-style: italic;
+}
+.label.skill.running .txt,
+.label.skill.hover .txt {
+  color: var(--gold);
+}
+.label.skill.hover .txt {
+  font-weight: 600;
+}
+.label.skill.error .txt {
+  color: #fca5a5;
+}

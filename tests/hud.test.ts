@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot, TaskView } from '../src/shared/protocol.ts';
+import type { AgentView, FeedEvent, ServerMessage, SessionView, SkillView, Snapshot, TaskView } from '../src/shared/protocol.ts';
 import { currentAction, describeEvent, formatAgo, formatClock, formatDuration, modelLabel } from '../src/web/hud/format.ts';
 import { DEFAULT_PREFS, loadPrefs, parsePrefs, savePrefs } from '../src/web/hud/prefs.ts';
-import { agentRows, beltRows, beltTooltip, feedRows, headerStatus, historyRows, openSessions, projectOptions, sessionRows, sessionTooltip } from '../src/web/hud/selectors.ts';
+import { agentRows, beltRows, beltTooltip, feedRows, headerStatus, historyRows, openSessions, projectOptions, sessionRows, sessionTooltip, skillRows, skillTooltip } from '../src/web/hud/selectors.ts';
 import { Store, type StoreEvent } from '../src/web/state/store.ts';
 
 const NOW = 5_000_000;
@@ -30,17 +30,17 @@ function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
   n++;
   return {
     uid: `f${n}`, ts: NOW + n, receivedAt: NOW + n, sessionId: 'S1', project: 'alfa', agent: null, taskId: null,
-    kind: 'tool_start', tool: 'Read', target: 'src/a.ts', detail: null, status: null, durationMs: null, ...extra,
+    kind: 'tool_start', tool: 'Read', skill: null, target: 'src/a.ts', detail: null, status: null, durationMs: null, ...extra,
   };
 }
 
 function storeWith(s: Partial<Snapshot>): Store {
   const st = new Store();
   const msg: ServerMessage = {
-    type: 'hello', protocol: 2,
+    type: 'hello', protocol: 3,
     snapshot: {
       serverTime: NOW, simulate: false, config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
-      agents: [], catalog: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,
+      agents: [], catalog: [], skills: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,
     },
   };
   st.apply(msg, NOW);
@@ -80,6 +80,8 @@ describe('format', () => {
     expect(describeEvent(feed({ kind: 'tool_error', status: 'error' }))).toMatchObject({ what: 'Read falhou', tone: 'error' });
     expect(describeEvent(feed({ kind: 'tool_error', status: 'interrupted' })).what).toBe('Read interrompida');
     expect(describeEvent(feed({ kind: 'subagent_start', agent: 'hud', detail: 'Faz o HUD' }))).toMatchObject({ who: 'hud', detail: 'Faz o HUD', tone: 'accent' });
+    expect(describeEvent(feed({ kind: 'tool_end', tool: 'Skill', skill: 'pdf' }))).toMatchObject({ who: 'principal', what: 'Skill pdf ok' });
+    expect(describeEvent(feed({ kind: 'tool_start', tool: 'Skill', skill: null })).what).toBe('Skill');
     expect(describeEvent(feed({ kind: 'desconhecido' })).tone).toBe('muted');
   });
 
@@ -125,6 +127,32 @@ describe('selectors', () => {
     expect(beltRows(st).map((r) => r.name)).toEqual(['alfa']);
     expect(beltTooltip(st, 'zeta')).toBeNull();
     expect(beltRows(storeWith({}))).toEqual([]);
+  });
+
+  it('skillRows e skillTooltip: ordem, textos e tooltip', () => {
+    const sk = (name: string, slot: number, extra: Partial<SkillView> = {}): SkillView => ({
+      name, slot, installed: true, uses: 0, errors: 0, firstSeen: NOW - 9000, lastUsedAt: null, running: 0, ...extra,
+    });
+    const st = storeWith({
+      skills: [
+        sk('zebra', 0),
+        sk('ágil', 1),
+        sk('pdf', 2, { uses: 3, lastUsedAt: NOW - 2 * 60_000 }),
+        sk('plug', 3, { installed: false, uses: 1, errors: 1, lastUsedAt: NOW - 10_000, running: 1 }),
+      ],
+    });
+    const rows = skillRows(st, NOW);
+    expect(rows.map((r) => r.name)).toEqual(['plug', 'pdf', 'ágil', 'zebra']);
+    expect(rows[0]!.sub).toBe('1 uso · último há 10 s');
+    expect(rows[1]!.sub).toBe('3 usos · último há 2 min');
+    expect(rows[2]!.sub).toBe('instalada · nunca usada');
+    expect(rows[0]!.installed).toBe(false);
+    expect(rows[0]!.errors).toBe(1);
+    expect(skillRows(storeWith({}), NOW)).toEqual([]);
+    expect(skillTooltip(st, 'pdf', NOW)).toMatchObject({ origin: 'Instalada em ~/.claude/skills', uses: '3', lastUse: 'há 2 min', running: false });
+    expect(skillTooltip(st, 'plug', NOW)).toMatchObject({ origin: 'Não instalada (skill de plugin ou de projeto)', errors: '1', running: true });
+    expect(skillTooltip(st, 'zebra', NOW)!.lastUse).toBe('nunca usada');
+    expect(skillTooltip(st, 'sumiu', NOW)).toBeNull();
   });
 
   it('sessionRows: ativas primeiro, ociosa pelo limite, encerrada; filtro de projeto', () => {

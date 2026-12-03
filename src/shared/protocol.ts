@@ -2,7 +2,7 @@
 // importado pelo servidor e pela interface web.
 import type { TaskStatus } from '../core/state-machine.ts';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 export const DEFAULT_PORT = 4747;
 
 /** Planeta = tipo de subagente. */
@@ -38,6 +38,26 @@ export type CatalogEntry = {
   seed: number;
   /** Ordem em que o agente apareceu instalado; define o lugar no cinturão e nunca muda. */
   beltSlot: number;
+};
+
+/**
+ * Skill do Claude Code. Entra na lista quando aparece instalada em ~/.claude/skills (só o nome do
+ * frontmatter ou da pasta; nunca a descrição nem o corpo do SKILL.md) ou quando roda pela primeira
+ * vez (ferramenta Skill: nome de tool_input.skill; os args nunca são lidos). Na cena: nós do arco de
+ * skills. No modo simulação a pasta não é lida (só skills simuladas).
+ */
+export type SkillView = {
+  name: string;
+  /** Ordem em que a skill apareceu (instalada ou usada); define o lugar no arco e nunca muda. */
+  slot: number;
+  /** Instalada agora em ~/.claude/skills. false = só usada (plugin, projeto ou removida). */
+  installed: boolean;
+  uses: number;
+  errors: number;
+  firstSeen: number;
+  lastUsedAt: number | null;
+  /** Execuções em andamento (início sem fim nem erro). */
+  running: number;
 };
 
 /** Lua = uma execução de subagente. */
@@ -81,6 +101,8 @@ export type FeedEvent = {
   taskId: string | null;
   kind: string;
   tool: string | null;
+  /** Nome da skill quando tool = 'Skill'. */
+  skill: string | null;
   target: string | null;
   detail: string | null;
   status: string | null;
@@ -102,6 +124,8 @@ export type Snapshot = {
   agents: AgentView[];
   /** Agentes instalados agora em ~/.claude/agents (usados ou não), por beltSlot. */
   catalog: CatalogEntry[];
+  /** Skills instaladas ou já usadas, por slot. */
+  skills: SkillView[];
   /** Tarefas em execução + últimas concluídas (histórico). */
   tasks: TaskView[];
   sessions: SessionView[];
@@ -115,12 +139,14 @@ export type Snapshot = {
 export type ServerMessage =
   | { type: 'hello'; protocol: typeof PROTOCOL_VERSION; snapshot: Snapshot }
   /** Um evento novo e as linhas que ele mudou. replay = veio do spool (atrasado). */
-  | { type: 'event'; event: FeedEvent; replay: boolean; agents: AgentView[]; tasks: TaskView[]; sessions: SessionView[] }
+  | { type: 'event'; event: FeedEvent; replay: boolean; agents: AgentView[]; tasks: TaskView[]; sessions: SessionView[]; skills: SkillView[] }
   /** Mudanças sem evento novo (ex.: tarefa abandonada marcada como interrompida). */
   | { type: 'update'; agents: AgentView[]; tasks: TaskView[] }
   | { type: 'stats'; serverTime: number; eventsPerMin: number }
   /** A pasta ~/.claude/agents mudou (agente criado, removido ou com outro modelo): lista inteira. */
   | { type: 'catalog'; catalog: CatalogEntry[] }
+  /** A pasta ~/.claude/skills mudou (skill criada ou removida): lista inteira. */
+  | { type: 'skills'; skills: SkillView[] }
   /** Ajustes mudaram (POST /api/config de qualquer aba). */
   | { type: 'config'; config: ClientConfig; persisted: boolean };
 

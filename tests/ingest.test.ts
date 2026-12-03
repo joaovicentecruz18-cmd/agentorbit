@@ -164,6 +164,23 @@ describe('correlação tarefa ↔ chamada Agent', () => {
     expect(task('B').tool_use_id).toBe('U2');
   });
 
+  it('religação por agentId desfaz o erro herdado da chamada errada', () => {
+    applyEvent(db, spawnStart('U1', 'buscador', 1000));
+    applyEvent(db, subStart('B', 'buscador', 1100));
+    applyEvent(db, spawnStart('U2', 'buscador', 1050));
+    expect(task('B').tool_use_id).toBe('U1'); // provisório e errado
+    // U1 falha depois do início de B: o erro cai em B pelo par errado
+    applyEvent(db, ev('tool_error', { tool: 'Agent', toolUseId: 'U1', subagentType: 'buscador', ts: 1200 }));
+    expect(task('B').status).toBe('error');
+    expect(agent('buscador').total_errors).toBe(1);
+    // a resposta de U2 diz que B é dela: o erro herdado sai
+    applyEvent(db, spawnEnd('U2', 'buscador', 1300, { spawnedAgentId: 'B', spawnStatus: 'async_launched' }));
+    expect(task('B')).toMatchObject({ tool_use_id: 'U2', status: 'running', ended_at: null });
+    expect(agent('buscador')).toMatchObject({ total_errors: 0, last_error_at: null });
+    applyEvent(db, subStop('B', 'buscador', 2000));
+    expect(task('B')).toMatchObject({ status: 'completed', ended_at: 2000, duration_ms: 900 });
+  });
+
   it('PostToolUse com agentId antes do SubagentStart liga direto quando a tarefa aparece', () => {
     applyEvent(db, spawnStart('U1', 'Explore', 1000));
     applyEvent(db, spawnStart('U2', 'Explore', 1001));
@@ -211,11 +228,11 @@ describe('erros e interrupções', () => {
     expect(task('A1').status).toBe('interrupted');
   });
 
-  it('erro de ferramenta dentro do subagente pisca o planeta mas não encerra a tarefa', () => {
+  it('erro de ferramenta dentro do subagente não pisca o planeta nem encerra a tarefa', () => {
     applyEvent(db, subStart('A1', 'Explore', 1000));
     applyEvent(db, ev('tool_error', { tool: 'Bash', agentId: 'A1', agentType: 'Explore', ts: 1100 }));
     expect(task('A1').status).toBe('running');
-    expect(agent('Explore')).toMatchObject({ last_error_at: 1100, total_errors: 0 });
+    expect(agent('Explore')).toMatchObject({ last_error_at: null, total_errors: 0 });
   });
 
   it('SessionEnd interrompe tarefas abertas; SubagentStop atrasado corrige', () => {

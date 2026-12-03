@@ -301,7 +301,7 @@ describe('segurança', () => {
   it('WebSocket: Origin de desenvolvimento só vale com devOrigins', async () => {
     const dev = await start({ devOrigins: ['http://localhost:5173'] });
     const c = await connect(dev.port, 'http://localhost:5173');
-    expect((await c.waitFor('hello')).protocol).toBe(2);
+    expect((await c.waitFor('hello')).protocol).toBe(3);
     const prod = await start();
     expect(await rejected(prod.port, 'http://localhost:5173')).toBe(true);
   });
@@ -330,7 +330,7 @@ describe('/ingest', () => {
   it('GET /health, /api/snapshot e /api/latency', async () => {
     const s = await start();
     const get = (url: string) => s.srv.app.inject({ method: 'GET', url, headers: { host: hostOf(s.port) } });
-    expect((await get('/health')).json()).toEqual({ ok: true, app: 'agentorbit', simulate: false, protocol: 2 });
+    expect((await get('/health')).json()).toEqual({ ok: true, app: 'agentorbit', simulate: false, protocol: 3 });
     const snap = (await get('/api/snapshot')).json() as Snapshot;
     expect(snap).toMatchObject({ simulate: false, agents: [], tasks: [], feed: [], eventsPerMin: 0 });
     expect((await get('/api/latency')).json()).toEqual({ count: 0, hookToServer: null, serverToRender: null, total: null });
@@ -343,7 +343,7 @@ describe('stream', () => {
     await post(s, ev('subagent_start', { agentId: 'a1', agentType: 'Explore' }));
     const c = await connect(s.port);
     const hello = await c.waitFor('hello');
-    expect(hello.protocol).toBe(2);
+    expect(hello.protocol).toBe(3);
     expect(hello.snapshot.agents.map((a) => a.name)).toEqual(['Explore']);
     expect(hello.snapshot.feed).toHaveLength(1);
   });

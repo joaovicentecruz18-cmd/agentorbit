@@ -72,6 +72,7 @@ export function createHud(opts: HudOptions): Hud {
         break;
       case 'update':
       case 'stats':
+      case 'skills':
         requestRender();
         break;
       default:

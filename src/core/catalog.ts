@@ -3,7 +3,7 @@
 import { closeSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanId, modelFamily } from '../../hook/sanitize.mjs';
-import type { CatalogEntry } from '../shared/protocol.ts';
+import type { CatalogEntry, SkillView } from '../shared/protocol.ts';
 import type { Db } from './db.ts';
 import { transaction } from './db.ts';
 import { fnv1a32 } from './seed.ts';
@@ -107,4 +107,103 @@ export function syncCatalog(db: Db, defs: readonly CatalogDef[], now: number): b
     else db.prepare(`UPDATE catalog SET present = 0 WHERE name NOT IN (${listed.map(() => '?').join(',')})`).run(...listed);
   });
   return JSON.stringify(catalogViews(db)) !== before;
+}
+
+// ---- skills (~/.claude/skills/<pasta>/SKILL.md) ----
+
+export const SKILLS_MAX_DIRS = 500;
+
+/** Só o `name` do frontmatter (primeiros 4 KB). Sem name → nome da pasta. null = ilegível ou inválido. */
+export function readSkillName(file: string, folderName: string): string | null {
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    const buf = Buffer.alloc(HEAD_BYTES);
+    const n = readSync(fd, buf, 0, HEAD_BYTES, 0);
+    let text = buf.toString('utf8', 0, n);
+    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
+    const lines = text.split(/\r?\n/);
+    let name: string | undefined;
+    if (lines[0]?.trim() === '---') {
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i] ?? '';
+        if (line.trim() === '---') break;
+        const m = /^name\s*:\s*(.*)$/.exec(line);
+        if (m) name = (m[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+      }
+    }
+    return cleanId(name || folderName) ?? null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        closeSync(fd);
+      } catch {
+        // ignora
+      }
+    }
+  }
+}
+
+/** Nomes das skills da pasta. Pasta ausente = []. Outro erro ao listar = null (não mexe na tabela). */
+export function readSkillsDir(dir: string): string[] | null {
+  let folders: string[];
+  try {
+    folders = readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() || d.isSymbolicLink())
+      .map((d) => d.name)
+      .sort()
+      .slice(0, SKILLS_MAX_DIRS);
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' || (err as NodeJS.ErrnoException).code === 'ENOTDIR' ? [] : null;
+  }
+  const seen = new Set<string>();
+  for (const f of folders) {
+    const name = readSkillName(join(dir, f, 'SKILL.md'), f);
+    if (name) seen.add(name);
+  }
+  return [...seen];
+}
+
+const SKILL_SELECT = `SELECT name, slot, installed, first_seen, last_used_at, uses, errors, running FROM skills
+  WHERE (installed = 1 OR uses > 0 OR errors > 0)`;
+
+/** Skills instaladas ou já usadas, por slot. `names` limita às linhas pedidas. */
+export function skillViews(db: Db, names?: readonly string[]): SkillView[] {
+  if (names && names.length === 0) return [];
+  const where = names ? ` AND name IN (${names.map(() => '?').join(',')})` : '';
+  const rows = db.prepare(`${SKILL_SELECT}${where} ORDER BY slot`).all(...(names ?? [])) as Record<string, string | number | null>[];
+  return rows.map((r) => ({
+    name: r.name as string,
+    slot: r.slot as number,
+    installed: r.installed === 1,
+    uses: r.uses as number,
+    errors: r.errors as number,
+    firstSeen: r.first_seen as number,
+    lastUsedAt: r.last_used_at as number | null,
+    running: r.running as number,
+  }));
+}
+
+/**
+ * Sincroniza a flag `installed` com a pasta. Skill nova entra com o próximo slot; skill removida só
+ * perde a flag (se já foi usada continua na lista; se nunca foi, some da lista). Devolve true se algo visível mudou.
+ */
+export function syncSkills(db: Db, names: readonly string[], now: number): boolean {
+  const before = JSON.stringify(skillViews(db));
+  transaction(db, () => {
+    const insert = db.prepare(
+      `INSERT OR IGNORE INTO skills (name, slot, installed, first_seen)
+       VALUES (?, (SELECT COALESCE(MAX(slot) + 1, 0) FROM skills), 1, ?)`,
+    );
+    const mark = db.prepare('UPDATE skills SET installed = 1 WHERE name = ?');
+    for (const n of [...names].sort()) {
+      insert.run(n, now);
+      mark.run(n);
+    }
+    if (names.length === 0) db.exec('UPDATE skills SET installed = 0');
+    else db.prepare(`UPDATE skills SET installed = 0 WHERE name NOT IN (${names.map(() => '?').join(',')})`).run(...names);
+  });
+  return JSON.stringify(skillViews(db)) !== before;
 }

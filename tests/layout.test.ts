@@ -313,3 +313,89 @@ describe('cometOrbit', () => {
     expect({ ...b, radius: 0 }).toEqual({ ...a, radius: 0 });
   });
 });
+
+import {
+  SKILL_ARC,
+  SKILL_ARC_MAX,
+  skillArcCenterX,
+  skillArcIndex,
+  skillArcLanes,
+  skillArcMaxX,
+  skillLaneSpans,
+  skillLocalPosition,
+  skillOverviewFit,
+  skillRecency,
+} from '../src/web/scene/layout.ts';
+
+describe('arco de skills', () => {
+  it('o slot 0 fica no meio e os seguintes se alternam sem repetir lugar', () => {
+    expect(skillArcIndex(0)).toEqual({ lane: 0, m: 0 });
+    expect(skillArcIndex(1)).toEqual({ lane: 0, m: 1 });
+    expect(skillArcIndex(2)).toEqual({ lane: 0, m: -1 });
+    const seen = new Set<string>();
+    for (let s = 0; s < SKILL_ARC_MAX; s++) {
+      const k = skillArcIndex(s);
+      expect(k).not.toBeNull();
+      seen.add(`${k?.lane}:${k?.m}`);
+    }
+    expect(seen.size).toBe(SKILL_ARC_MAX);
+    expect(skillArcIndex(SKILL_ARC_MAX)).toBeNull();
+    expect(skillArcIndex(-1)).toBeNull();
+  });
+
+  it('o lugar depende só do slot e os nós ficam num plano z = 0 sobre o círculo da faixa', () => {
+    for (const s of [0, 1, 2, 16, 17, 60]) {
+      const p = skillLocalPosition(s);
+      expect(p).toEqual(skillLocalPosition(s));
+      const k = skillArcIndex(s) as { lane: number };
+      expect(p?.[2]).toBe(0);
+      expect(Math.hypot(p?.[0] ?? 0, p?.[1] ?? 0)).toBeCloseTo(SKILL_ARC.radius + k.lane * SKILL_ARC.laneGap, 9);
+    }
+    expect(skillLocalPosition(SKILL_ARC_MAX)).toBeNull();
+  });
+
+  it('nós vizinhos na mesma faixa não se sobrepõem', () => {
+    const a = skillLocalPosition(1) as number[];
+    const b = skillLocalPosition(3) as number[];
+    expect(Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0))).toBeGreaterThan(3);
+  });
+
+  it('faixas: 0 sem skills, uma a cada SKILL_ARC.cap, máximo SKILL_ARC.maxLanes', () => {
+    expect(skillArcLanes(0)).toBe(0);
+    expect(skillArcLanes(1)).toBe(1);
+    expect(skillArcLanes(SKILL_ARC.cap)).toBe(1);
+    expect(skillArcLanes(SKILL_ARC.cap + 1)).toBe(2);
+    expect(skillArcLanes(10_000)).toBe(SKILL_ARC.maxLanes);
+    expect(skillLaneSpans(3)).toEqual([{ lane: 0, min: -1, max: 1 }]);
+    expect(skillLaneSpans(0)).toEqual([]);
+  });
+
+  it('o arco fica além da borda do sistema (nenhum nó invade o cinturão)', () => {
+    for (const outer of [15, 40, 80]) {
+      const cx = skillArcCenterX(outer);
+      let minX = Infinity;
+      for (let s = 0; s < SKILL_ARC_MAX; s++) minX = Math.min(minX, cx + (skillLocalPosition(s)?.[0] ?? 0));
+      expect(minX).toBeGreaterThanOrEqual(outer + SKILL_ARC.margin - 1e-9);
+      expect(skillArcMaxX(outer, 1)).toBeGreaterThan(outer + SKILL_ARC.margin);
+    }
+  });
+
+  it('enquadramento: cabe na faixa livre e não aproxima além do mínimo', () => {
+    const base = { maxR: 50, arcMaxX: 64, viewportW: 1600, tanV: Math.tan((50 * Math.PI) / 360), aspect: 16 / 9, leftPx: 310, rightPx: 330, labelPx: 120 };
+    const fit = skillOverviewFit({ ...base, minDist: 10 });
+    const ppu = 800 / (fit.dist * base.tanV * base.aspect);
+    const leftPx = 800 - (fit.targetX + base.maxR * 1.08) * ppu;
+    const rightPx = 800 + (base.arcMaxX - fit.targetX) * ppu + base.labelPx;
+    expect(leftPx).toBeGreaterThanOrEqual(310 - 1e-6);
+    expect(rightPx).toBeLessThanOrEqual(1600 - 330 + 1e-6);
+    // distância mínima maior vence (conteúdo mais estreito e centrado na faixa)
+    expect(skillOverviewFit({ ...base, minDist: 1e4 }).dist).toBe(1e4);
+  });
+
+  it('recência: 1 agora, decai e nunca cai abaixo de 0.3; nunca usada = 0', () => {
+    expect(skillRecency(null, 1000)).toBe(0);
+    expect(skillRecency(1000, 1000)).toBeCloseTo(1, 9);
+    expect(skillRecency(0, 25 * 60_000)).toBeCloseTo(0.65, 9);
+    expect(skillRecency(0, 1e12)).toBeGreaterThanOrEqual(0.3);
+  });
+});

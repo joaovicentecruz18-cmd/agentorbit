@@ -3,7 +3,7 @@ import type { HoverTarget } from '../scene/types.ts';
 import type { Store } from '../state/store.ts';
 import { h } from './dom.ts';
 import { currentAction, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { beltTooltip, openSessions, sessionTooltip } from './selectors.ts';
+import { beltTooltip, openSessions, sessionTooltip, skillTooltip } from './selectors.ts';
 
 export type Tooltip = {
   el: HTMLElement;
@@ -61,6 +61,19 @@ export function createTooltip(store: Store): Tooltip {
         line('Situação', t.status === 'running' ? currentAction(t) : TASK_STATUS_LABEL[t.status]),
         line('Duração', formatDuration(dur)),
       ];
+    }
+    if (target.kind === 'skill') {
+      const t = skillTooltip(store, target.name, now);
+      if (!t) return null;
+      const out: HTMLElement[] = [
+        h('div', { cls: 'tt-title', text: t.title }),
+        h('div', { cls: 'tt-note', text: t.origin }),
+        line('Usos', t.uses),
+        line('Erros', t.errors),
+        line('Último uso', t.lastUse),
+      ];
+      if (t.running) out.push(h('div', { cls: 'tt-note tt-live', text: 'rodando agora' }));
+      return out;
     }
     if (target.kind === 'session') {
       const t = sessionTooltip(store, target.sessionId, now);

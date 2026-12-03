@@ -2,7 +2,7 @@
 import type { Store } from '../state/store.ts';
 import { h, replaceKeepFocus } from './dom.ts';
 import { formatAgo, formatClock, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { agentRows, beltRows, historyRows, projectOptions, sessionRows } from './selectors.ts';
+import { agentRows, beltRows, historyRows, projectOptions, sessionRows, skillRows } from './selectors.ts';
 import type { SceneControls } from './types.ts';
 
 export type Panel = {
@@ -21,7 +21,12 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
   const toggle = h('button', { cls: 'belt-toggle', attrs: { type: 'button', 'aria-controls': 'belt-list', 'aria-expanded': 'true' } });
   const beltSection = h('section', { cls: 'belt-section' }, toggle, beltList);
   beltSection.hidden = true;
-  const el = h('div', { cls: 'hud-panel-inner' }, list, beltSection);
+  const skillList = h('div', { cls: 'hud-list belt-list', attrs: { id: 'skill-list' } });
+  const skillToggle = h('button', { cls: 'belt-toggle', attrs: { type: 'button', 'aria-controls': 'skill-list', 'aria-expanded': 'true' } });
+  const skillSection = h('section', { cls: 'belt-section skill-section' }, skillToggle, skillList);
+  const el = h('div', { cls: 'hud-panel-inner' }, list, skillSection, beltSection);
+  let skillOpen = true;
+  let skillSig = '';
   let beltOpen = true;
   let beltDirty = true;
   let lastSig = '';
@@ -35,6 +40,49 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
     beltDirty = true;
     panel.render(Date.now());
   });
+
+  skillToggle.addEventListener('click', () => {
+    skillOpen = !skillOpen;
+    skillSig = '';
+    panel.render(Date.now());
+  });
+
+  function renderSkills(now: number): void {
+    const rows = skillRows(store, now);
+    const sig = JSON.stringify([skillOpen, rows]);
+    if (sig === skillSig) return;
+    skillSig = sig;
+    skillToggle.setAttribute('aria-expanded', String(skillOpen));
+    skillToggle.replaceChildren(h('span', { cls: 'chev', text: '▾', attrs: { 'aria-hidden': 'true' } }), h('span', { text: `Skills (${rows.length})` }));
+    skillList.hidden = !skillOpen;
+    if (!skillOpen) return;
+    if (rows.length === 0) {
+      replaceKeepFocus(skillList, [emptyMsg('Nenhuma skill instalada ou usada ainda. As skills ficam em ~/.claude/skills.')]);
+      return;
+    }
+    replaceKeepFocus(
+      skillList,
+      rows.map((r) => {
+        const errs = r.errors > 0 ? `${r.errors} ${r.errors === 1 ? 'erro' : 'erros'}` : '';
+        const label = `Focar a skill ${r.name}, ${r.sub}${r.installed ? '' : ', plugin ou projeto'}${errs ? `, ${errs}` : ''}`;
+        const btn = h(
+          'button',
+          { cls: 'hud-row belt-row skill-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': label } },
+          h(
+            'span',
+            { cls: 'row-head' },
+            r.running > 0 ? h('span', { cls: 'status-dot s-active', attrs: { 'aria-hidden': 'true' } }) : null,
+            h('span', { cls: 'row-title', text: r.name }),
+            r.installed ? null : h('span', { cls: 'skill-tag', text: 'plugin ou projeto', title: 'Não está em ~/.claude/skills' }),
+          ),
+          h('span', { cls: 'row-sub', text: r.sub }),
+          errs ? h('span', { cls: 'row-sub err', text: errs }) : null,
+        );
+        btn.addEventListener('click', () => scene.focusSkill(r.name));
+        return btn;
+      }),
+    );
+  }
 
   function renderBelt(): void {
     if (!beltDirty) return;
@@ -65,6 +113,7 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
     el,
     render(now) {
       renderBelt();
+      renderSkills(now);
       const rows = agentRows(store, now);
       const sig = JSON.stringify(rows);
       if (sig === lastSig) return;

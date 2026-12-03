@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot, TaskView } from '../src/shared/protocol.ts';
+import type { AgentView, FeedEvent, ServerMessage, SessionView, SkillView, Snapshot, TaskView } from '../src/shared/protocol.ts';
 import { FEED_LIMIT, FINISHED_TASK_LIMIT, LIVE_SESSION_MS, Store, type StoreEvent } from '../src/web/state/store.ts';
 
 const NOW = 2_000_000;
@@ -23,24 +23,24 @@ function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
   n++;
   return {
     uid: `u${n}`, ts: NOW + n, receivedAt: NOW + n, sessionId: 'S1', project: 'proj', agent: null, taskId: null,
-    kind: 'tool_start', tool: 'Read', target: null, detail: null, status: null, durationMs: null, ...extra,
+    kind: 'tool_start', tool: 'Read', skill: null, target: null, detail: null, status: null, durationMs: null, ...extra,
   };
 }
 
 function hello(extra: Partial<Snapshot> = {}): ServerMessage {
   return {
     type: 'hello',
-    protocol: 2,
+    protocol: 3,
     snapshot: {
       serverTime: NOW, simulate: false,
       config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
-      agents: [], catalog: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...extra,
+      agents: [], catalog: [], skills: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...extra,
     },
   };
 }
 
-function eventMsg(event: FeedEvent, rows: { agents?: AgentView[]; tasks?: TaskView[] } = {}, replay = false): ServerMessage {
-  return { type: 'event', event, replay, agents: rows.agents ?? [], tasks: rows.tasks ?? [], sessions: [] };
+function eventMsg(event: FeedEvent, rows: { agents?: AgentView[]; tasks?: TaskView[]; skills?: SkillView[] } = {}, replay = false): ServerMessage {
+  return { type: 'event', event, replay, agents: rows.agents ?? [], tasks: rows.tasks ?? [], sessions: [], skills: rows.skills ?? [] };
 }
 
 function collect(store: Store): StoreEvent[] {
@@ -137,6 +137,37 @@ describe('Store', () => {
     s.setProjectFilter('proj');
     expect(s.liveSessions(NOW).map((x) => x.id)).toEqual(['b']);
     expect(s.liveSessions(NOW + LIVE_SESSION_MS + 1)).toEqual([]);
+  });
+
+  it('skills: hello, evento com skill nova (newSkills), lista inteira e snapshot antigo', () => {
+    const sk = (name: string, slot: number, extra: Partial<SkillView> = {}): SkillView => ({
+      name, slot, installed: true, uses: 0, errors: 0, firstSeen: NOW - 1000, lastUsedAt: null, running: 0, ...extra,
+    });
+    const s = new Store();
+    s.apply(hello({ skills: [sk('b', 1), sk('a', 0)] }), NOW);
+    expect(s.skillsBySlot().map((k) => k.name)).toEqual(['a', 'b']);
+    const events = collect(s);
+
+    s.apply(eventMsg(feed({ tool: 'Skill', skill: 'pdf' }), { skills: [sk('pdf', 2, { installed: false, uses: 1, running: 1, lastUsedAt: NOW })] }), NOW);
+    const e = events.at(-1)!;
+    if (e.type !== 'event') throw new Error();
+    expect(e.newSkills).toEqual(['pdf']);
+    expect(e.skills.map((k) => k.name)).toEqual(['pdf']);
+    expect(s.skills.get('pdf')!.running).toBe(1);
+
+    s.apply(eventMsg(feed({ tool: 'Skill', skill: 'a' }), { skills: [sk('a', 0, { uses: 1 })] }), NOW);
+    const e2 = events.at(-1)!;
+    if (e2.type !== 'event') throw new Error();
+    expect(e2.newSkills).toEqual([]);
+
+    s.apply({ type: 'skills', skills: [sk('a', 0), sk('pdf', 2, { installed: false })] }, NOW);
+    expect(events.at(-1)).toEqual({ type: 'skills' });
+    expect(s.skillsBySlot().map((k) => k.name)).toEqual(['a', 'pdf']);
+
+    const old = hello();
+    if (old.type === 'hello') delete (old.snapshot as Partial<Snapshot>).skills;
+    s.apply(old, NOW);
+    expect(s.skills.size).toBe(0);
   });
 
   it('projeto novo entra na lista ordenada, sem repetir', () => {

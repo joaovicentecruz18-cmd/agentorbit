@@ -9,12 +9,12 @@
       "detail": "3 arquivos, 1 colunas"
     },
     {
-      "name": "[servidor-no-ar] 41 canários em 23 payloads: zero ocorrências nos bytes (banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "name": "[servidor-no-ar] 44 canários em 25 payloads: zero ocorrências nos bytes (banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "[servidor-no-ar] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "name": "[servidor-no-ar] zero ocorrências via SQL em 71 colunas de 7 tabelas",
       "ok": true,
       "detail": "[]"
     },
@@ -48,12 +48,12 @@
       "detail": "[\"meu-projeto\"]"
     },
     {
-      "name": "[servidor-desligado-spool] 41 canários em 23 payloads: zero ocorrências nos bytes (spool (servidor desligado); banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "name": "[servidor-desligado-spool] 44 canários em 25 payloads: zero ocorrências nos bytes (spool (servidor desligado); banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "[servidor-desligado-spool] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "name": "[servidor-desligado-spool] zero ocorrências via SQL em 71 colunas de 7 tabelas",
       "ok": true,
       "detail": "[]"
     },
@@ -87,12 +87,12 @@
       "detail": "[\"meu-projeto\"]"
     },
     {
-      "name": "[estrito-no-ar] 41 canários em 23 payloads: zero ocorrências nos bytes (banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "name": "[estrito-no-ar] 44 canários em 25 payloads: zero ocorrências nos bytes (banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "[estrito-no-ar] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "name": "[estrito-no-ar] zero ocorrências via SQL em 71 colunas de 7 tabelas",
       "ok": true,
       "detail": "[]"
     },
@@ -116,12 +116,12 @@
       "detail": "[\"meu-projeto\"]"
     },
     {
-      "name": "[estrito-desligado-spool] 41 canários em 23 payloads: zero ocorrências nos bytes (spool (servidor desligado); banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
+      "name": "[estrito-desligado-spool] 44 canários em 25 payloads: zero ocorrências nos bytes (spool (servidor desligado); banco ao vivo (db + wal + shm); depois de fechar (checkpoint))",
       "ok": true,
       "detail": "[]"
     },
     {
-      "name": "[estrito-desligado-spool] zero ocorrências via SQL em 57 colunas de 5 tabelas",
+      "name": "[estrito-desligado-spool] zero ocorrências via SQL em 71 colunas de 7 tabelas",
       "ok": true,
       "detail": "[]"
     },
@@ -154,8 +154,8 @@
     "prefixoDosCanários": "CANARIO",
     "cenários": {
       "servidor-no-ar": {
-        "canários": 41,
-        "payloads": 23,
+        "canários": 44,
+        "payloads": 25,
         "etapas": {
           "banco ao vivo (db + wal + shm)": {
             "arquivosVarridos": [
@@ -169,7 +169,7 @@
               },
               {
                 "arquivo": "agentorbit.db-wal",
-                "bytes": 811672
+                "bytes": 951752
               },
               {
                 "arquivo": "config.json",
@@ -183,7 +183,7 @@
             "arquivosVarridos": [
               {
                 "arquivo": "agentorbit.db",
-                "bytes": 90112
+                "bytes": 122880
               },
               {
                 "arquivo": "config.json",
@@ -260,7 +260,25 @@
             "target",
             "detail",
             "status",
-            "duration_ms"
+            "duration_ms",
+            "skill"
+          ],
+          "catalog": [
+            "name",
+            "model",
+            "belt_slot",
+            "first_seen",
+            "present"
+          ],
+          "skills": [
+            "name",
+            "slot",
+            "installed",
+            "first_seen",
+            "last_used_at",
+            "uses",
+            "errors",
+            "running"
           ]
         },
         "arquivosVarridos": [
@@ -270,7 +288,7 @@
           "config.json"
         ],
         "gravado": {
-          "eventos": 23,
+          "eventos": 25,
           "alvos": [
             "src/novo.ts",
             "…/arquivo.txt",
@@ -296,6 +314,7 @@
             "Read",
             "Bash",
             "WebFetch",
+            "Skill",
             "WebSearch",
             "Grep",
             "Glob",
@@ -311,8 +330,8 @@
         }
       },
       "servidor-desligado-spool": {
-        "canários": 41,
-        "payloads": 23,
+        "canários": 44,
+        "payloads": 25,
         "etapas": {
           "spool (servidor desligado)": {
             "arquivosVarridos": [
@@ -321,95 +340,103 @@
                 "bytes": 29
               },
               {
-                "arquivo": "spool/1796249399642-fa5d1219-4e70-43c2-85e3-e8f4be396466.json",
+                "arquivo": "spool/1796276737995-4c345b83-77be-4928-aff2-01f8d5564617.json",
                 "bytes": 234
               },
               {
-                "arquivo": "spool/1796249399987-b3b3bd96-5c9d-4641-aea6-cbb4253e986c.json",
+                "arquivo": "spool/1796276738084-dee59246-7bb4-4bc3-ac94-102766d9946f.json",
                 "bytes": 158
               },
               {
-                "arquivo": "spool/1796249400360-fa6bad00-d342-4720-8bd1-629f917310f4.json",
+                "arquivo": "spool/1796276738172-6f51bda4-46b2-4bab-8d2b-381ed335dceb.json",
                 "bytes": 223
               },
               {
-                "arquivo": "spool/1796249400731-db4dd9bb-f1f0-43da-acbf-7a785d7af4b2.json",
+                "arquivo": "spool/1796276738265-81b9cde0-e1a0-4681-8f0b-3fdaa1d66654.json",
                 "bytes": 226
               },
               {
-                "arquivo": "spool/1796249401070-7fddfbc2-35f7-4e95-92f3-f9f44eeb3401.json",
+                "arquivo": "spool/1796276738359-5254b004-f0f0-40b2-ba92-d3e7321653bc.json",
                 "bytes": 225
               },
               {
-                "arquivo": "spool/1796249401393-3fbb310c-29c7-4227-9282-abf67820839d.json",
+                "arquivo": "spool/1796276738451-65aa7eb3-a81c-4f11-b191-0c7bf3810b87.json",
                 "bytes": 260
               },
               {
-                "arquivo": "spool/1796249401738-59c85418-ed08-4089-a720-21e8aeab1ac1.json",
+                "arquivo": "spool/1796276738541-395d0721-e29a-4e4b-9381-93f464198a19.json",
                 "bytes": 272
               },
               {
-                "arquivo": "spool/1796249402039-1d683418-b893-4978-bc9a-5eba37e85f37.json",
+                "arquivo": "spool/1796276738631-5ad7c8dd-cee9-4c43-a2e0-792bde98bc92.json",
                 "bytes": 213
               },
               {
-                "arquivo": "spool/1796249402375-c43cb533-269d-4260-84c1-c53c4eb9d32b.json",
+                "arquivo": "spool/1796276738720-1d535ceb-f99f-46ab-aafc-d1245f0be4a8.json",
                 "bytes": 233
               },
               {
-                "arquivo": "spool/1796249402756-f06688d0-fe0b-4275-b60d-8dd47eb6f66b.json",
+                "arquivo": "spool/1796276738811-1633e3e3-4358-48ef-bbe1-57eab0fca4e7.json",
                 "bytes": 226
               },
               {
-                "arquivo": "spool/1796249403033-1f93f055-e55e-4bf7-a121-430ebd9ab5e1.json",
+                "arquivo": "spool/1796276738899-f8957d00-82aa-4c50-961f-dddb07674601.json",
                 "bytes": 232
               },
               {
-                "arquivo": "spool/1796249403379-c3135403-af57-4b89-a137-24535908a1ad.json",
+                "arquivo": "spool/1796276738990-5460a1e2-45eb-4d04-a6ee-696ab2a2491c.json",
+                "bytes": 214
+              },
+              {
+                "arquivo": "spool/1796276739080-f9f0678b-1e0d-444b-b9a8-d827eed930b4.json",
+                "bytes": 227
+              },
+              {
+                "arquivo": "spool/1796276739168-0544981e-551b-4d6f-9718-b6f9f23f2b7e.json",
                 "bytes": 204
               },
               {
-                "arquivo": "spool/1796249403744-3c8280bd-e7f1-45a0-ae5e-4637fae7c438.json",
+                "arquivo": "spool/1796276739257-af99d131-fd93-4ec9-9c44-b3bc0ae0bd5f.json",
                 "bytes": 199
               },
               {
-                "arquivo": "spool/1796249404204-1ff58bab-3f32-441a-947b-fcec6e80fe17.json",
+                "arquivo": "spool/1796276739345-d5dcef28-d6d3-4c71-96ab-2e69e5facf15.json",
                 "bytes": 199
               },
               {
-                "arquivo": "spool/1796249404636-6c62bf73-60b1-4131-ad25-e1a1736d4d8e.json",
+                "arquivo": "spool/1796276739434-e38b9caf-45af-4a3d-9ab1-e7c52b964582.json",
                 "bytes": 321
               },
               {
-                "arquivo": "spool/1796249405027-c7c37eef-92d8-4b9a-9bf1-da41d1984f06.json",
+                "arquivo": "spool/1796276739528-83c6a711-ff18-4be9-8cf0-45a27c8a5910.json",
                 "bytes": 243
               },
               {
-                "arquivo": "spool/1796249405352-42262abc-2220-463d-ac95-013223ef019f.json",
+                "arquivo": "spool/1796276739617-9b880854-7a19-49f7-8c8b-2ac1c2014e6a.json",
                 "bytes": 299
               },
               {
-                "arquivo": "spool/1796249405709-01089c30-bca1-4432-8a06-cc3d9ba32be2.json",
+                "arquivo": "spool/1796276739705-98e7b0cb-44a6-48e6-acc4-738d966755a7.json",
                 "bytes": 312
               },
               {
-                "arquivo": "spool/1796249406025-592a3f68-5f21-4f91-aeac-bb5cc91d0559.json",
+                "arquivo": "spool/1796276739797-45bc0251-8668-417c-ae41-0c369956f2ec.json",
                 "bytes": 242
               },
               {
-                "arquivo": "spool/1796249406444-e52eb4d9-547d-42c9-b1d7-af22344406bc.json",
+                "arquivo": "spool/1796276739888-a17c0d03-128c-4a5a-82f7-0da7694e9a9b.json",
                 "bytes": 404
               },
               {
-                "arquivo": "spool/1796249406926-f0c63ee0-8340-4fc9-be26-4f9e038d8767.json",
+                "arquivo": "spool/1796276739977-8cc0ef5c-2c9c-4734-9d70-813805a6c4cc.json",
                 "bytes": 197
               },
               {
-                "arquivo": "spool/1796249407353-d0ceef03-d3d5-4bc6-8d0f-27aa0d1b9c16.json",
+                "arquivo": "spool/1796276740067-c1361211-22ba-4399-9a52-d7490d0b31b9.json",
                 "bytes": 156
               },
               {
-                "arquivo": "spool/1796249407712-334a7281-44a8-4eb8-8916-77aab2f8b133.json",
+                "arquivo": "spool/1796276740156-9f10a209-612d-42ca-a119-690ef206e6e5.json",
                 "bytes": 180
               }
             ],
@@ -428,7 +455,7 @@
               },
               {
                 "arquivo": "agentorbit.db-wal",
-                "bytes": 177192
+                "bytes": 263712
               },
               {
                 "arquivo": "config.json",
@@ -442,7 +469,7 @@
             "arquivosVarridos": [
               {
                 "arquivo": "agentorbit.db",
-                "bytes": 90112
+                "bytes": 122880
               },
               {
                 "arquivo": "config.json",
@@ -519,40 +546,60 @@
             "target",
             "detail",
             "status",
-            "duration_ms"
+            "duration_ms",
+            "skill"
+          ],
+          "catalog": [
+            "name",
+            "model",
+            "belt_slot",
+            "first_seen",
+            "present"
+          ],
+          "skills": [
+            "name",
+            "slot",
+            "installed",
+            "first_seen",
+            "last_used_at",
+            "uses",
+            "errors",
+            "running"
           ]
         },
         "arquivosVarridos": [
           "config.json",
-          "spool/1796249399642-fa5d1219-4e70-43c2-85e3-e8f4be396466.json",
-          "spool/1796249399987-b3b3bd96-5c9d-4641-aea6-cbb4253e986c.json",
-          "spool/1796249400360-fa6bad00-d342-4720-8bd1-629f917310f4.json",
-          "spool/1796249400731-db4dd9bb-f1f0-43da-acbf-7a785d7af4b2.json",
-          "spool/1796249401070-7fddfbc2-35f7-4e95-92f3-f9f44eeb3401.json",
-          "spool/1796249401393-3fbb310c-29c7-4227-9282-abf67820839d.json",
-          "spool/1796249401738-59c85418-ed08-4089-a720-21e8aeab1ac1.json",
-          "spool/1796249402039-1d683418-b893-4978-bc9a-5eba37e85f37.json",
-          "spool/1796249402375-c43cb533-269d-4260-84c1-c53c4eb9d32b.json",
-          "spool/1796249402756-f06688d0-fe0b-4275-b60d-8dd47eb6f66b.json",
-          "spool/1796249403033-1f93f055-e55e-4bf7-a121-430ebd9ab5e1.json",
-          "spool/1796249403379-c3135403-af57-4b89-a137-24535908a1ad.json",
-          "spool/1796249403744-3c8280bd-e7f1-45a0-ae5e-4637fae7c438.json",
-          "spool/1796249404204-1ff58bab-3f32-441a-947b-fcec6e80fe17.json",
-          "spool/1796249404636-6c62bf73-60b1-4131-ad25-e1a1736d4d8e.json",
-          "spool/1796249405027-c7c37eef-92d8-4b9a-9bf1-da41d1984f06.json",
-          "spool/1796249405352-42262abc-2220-463d-ac95-013223ef019f.json",
-          "spool/1796249405709-01089c30-bca1-4432-8a06-cc3d9ba32be2.json",
-          "spool/1796249406025-592a3f68-5f21-4f91-aeac-bb5cc91d0559.json",
-          "spool/1796249406444-e52eb4d9-547d-42c9-b1d7-af22344406bc.json",
-          "spool/1796249406926-f0c63ee0-8340-4fc9-be26-4f9e038d8767.json",
-          "spool/1796249407353-d0ceef03-d3d5-4bc6-8d0f-27aa0d1b9c16.json",
-          "spool/1796249407712-334a7281-44a8-4eb8-8916-77aab2f8b133.json",
+          "spool/1796276737995-4c345b83-77be-4928-aff2-01f8d5564617.json",
+          "spool/1796276738084-dee59246-7bb4-4bc3-ac94-102766d9946f.json",
+          "spool/1796276738172-6f51bda4-46b2-4bab-8d2b-381ed335dceb.json",
+          "spool/1796276738265-81b9cde0-e1a0-4681-8f0b-3fdaa1d66654.json",
+          "spool/1796276738359-5254b004-f0f0-40b2-ba92-d3e7321653bc.json",
+          "spool/1796276738451-65aa7eb3-a81c-4f11-b191-0c7bf3810b87.json",
+          "spool/1796276738541-395d0721-e29a-4e4b-9381-93f464198a19.json",
+          "spool/1796276738631-5ad7c8dd-cee9-4c43-a2e0-792bde98bc92.json",
+          "spool/1796276738720-1d535ceb-f99f-46ab-aafc-d1245f0be4a8.json",
+          "spool/1796276738811-1633e3e3-4358-48ef-bbe1-57eab0fca4e7.json",
+          "spool/1796276738899-f8957d00-82aa-4c50-961f-dddb07674601.json",
+          "spool/1796276738990-5460a1e2-45eb-4d04-a6ee-696ab2a2491c.json",
+          "spool/1796276739080-f9f0678b-1e0d-444b-b9a8-d827eed930b4.json",
+          "spool/1796276739168-0544981e-551b-4d6f-9718-b6f9f23f2b7e.json",
+          "spool/1796276739257-af99d131-fd93-4ec9-9c44-b3bc0ae0bd5f.json",
+          "spool/1796276739345-d5dcef28-d6d3-4c71-96ab-2e69e5facf15.json",
+          "spool/1796276739434-e38b9caf-45af-4a3d-9ab1-e7c52b964582.json",
+          "spool/1796276739528-83c6a711-ff18-4be9-8cf0-45a27c8a5910.json",
+          "spool/1796276739617-9b880854-7a19-49f7-8c8b-2ac1c2014e6a.json",
+          "spool/1796276739705-98e7b0cb-44a6-48e6-acc4-738d966755a7.json",
+          "spool/1796276739797-45bc0251-8668-417c-ae41-0c369956f2ec.json",
+          "spool/1796276739888-a17c0d03-128c-4a5a-82f7-0da7694e9a9b.json",
+          "spool/1796276739977-8cc0ef5c-2c9c-4734-9d70-813805a6c4cc.json",
+          "spool/1796276740067-c1361211-22ba-4399-9a52-d7490d0b31b9.json",
+          "spool/1796276740156-9f10a209-612d-42ca-a119-690ef206e6e5.json",
           "agentorbit.db",
           "agentorbit.db-shm",
           "agentorbit.db-wal"
         ],
         "gravado": {
-          "eventos": 23,
+          "eventos": 25,
           "alvos": [
             "src/novo.ts",
             "…/arquivo.txt",
@@ -578,6 +625,7 @@
             "Read",
             "Bash",
             "WebFetch",
+            "Skill",
             "WebSearch",
             "Grep",
             "Glob",
@@ -593,8 +641,8 @@
         }
       },
       "estrito-no-ar": {
-        "canários": 41,
-        "payloads": 23,
+        "canários": 44,
+        "payloads": 25,
         "etapas": {
           "banco ao vivo (db + wal + shm)": {
             "arquivosVarridos": [
@@ -608,7 +656,7 @@
               },
               {
                 "arquivo": "agentorbit.db-wal",
-                "bytes": 811672
+                "bytes": 951752
               },
               {
                 "arquivo": "config.json",
@@ -622,7 +670,7 @@
             "arquivosVarridos": [
               {
                 "arquivo": "agentorbit.db",
-                "bytes": 90112
+                "bytes": 122880
               },
               {
                 "arquivo": "config.json",
@@ -699,7 +747,25 @@
             "target",
             "detail",
             "status",
-            "duration_ms"
+            "duration_ms",
+            "skill"
+          ],
+          "catalog": [
+            "name",
+            "model",
+            "belt_slot",
+            "first_seen",
+            "present"
+          ],
+          "skills": [
+            "name",
+            "slot",
+            "installed",
+            "first_seen",
+            "last_used_at",
+            "uses",
+            "errors",
+            "running"
           ]
         },
         "arquivosVarridos": [
@@ -709,7 +775,7 @@
           "config.json"
         ],
         "gravado": {
-          "eventos": 23,
+          "eventos": 25,
           "alvos": [
             "Explore"
           ],
@@ -723,6 +789,7 @@
             "Read",
             "Bash",
             "WebFetch",
+            "Skill",
             "WebSearch",
             "Grep",
             "Glob",
@@ -734,8 +801,8 @@
         ]
       },
       "estrito-desligado-spool": {
-        "canários": 41,
-        "payloads": 23,
+        "canários": 44,
+        "payloads": 25,
         "etapas": {
           "spool (servidor desligado)": {
             "arquivosVarridos": [
@@ -744,95 +811,103 @@
                 "bytes": 28
               },
               {
-                "arquivo": "spool/1796249418030-25b867fa-8b17-40ec-94e6-db1fa3b823e0.json",
+                "arquivo": "spool/1796276743012-9c0199fa-f693-4384-87bf-95e9a54a1b56.json",
                 "bytes": 247
               },
               {
-                "arquivo": "spool/1796249418412-1ddebbf5-f563-49ba-9599-4a60ce3f32d0.json",
+                "arquivo": "spool/1796276743114-f1180e28-8bb8-41a2-96b4-0ee452cd453f.json",
                 "bytes": 171
               },
               {
-                "arquivo": "spool/1796249418780-069724de-38b5-465f-a2a4-314cf02476ec.json",
+                "arquivo": "spool/1796276743216-e3b2afae-6844-4c75-a15f-6982bc4fb90e.json",
                 "bytes": 213
               },
               {
-                "arquivo": "spool/1796249419197-4d18c4d9-f682-4d7e-ae95-cc23ce91aaab.json",
+                "arquivo": "spool/1796276743309-b9fe2b03-bce5-4695-9d9e-2c44bf70e4ae.json",
                 "bytes": 212
               },
               {
-                "arquivo": "spool/1796249419577-fef7afa4-1169-4f0c-b853-2275b7000619.json",
+                "arquivo": "spool/1796276743399-1a87fd69-d78b-4b89-8462-27c925b17601.json",
                 "bytes": 212
               },
               {
-                "arquivo": "spool/1796249419818-187993e7-b435-4101-b0be-6d6e2b5bb996.json",
+                "arquivo": "spool/1796276743493-395118af-b8e3-497f-a7a7-db16f06d26d1.json",
                 "bytes": 212
               },
               {
-                "arquivo": "spool/1796249420208-db3205de-7ae8-4c8b-b2f6-aabff3f61175.json",
+                "arquivo": "spool/1796276743589-9180d297-81d9-4650-a811-3d63264920c9.json",
                 "bytes": 212
               },
               {
-                "arquivo": "spool/1796249420557-e8d4c57f-14f5-49db-8369-41d8ef171e08.json",
+                "arquivo": "spool/1796276743682-c1c4a2bf-94c7-4251-aa0a-85a7bdfce75f.json",
                 "bytes": 226
               },
               {
-                "arquivo": "spool/1796249420844-7ab9bf98-0728-41fe-b97d-5e931568a3a9.json",
+                "arquivo": "spool/1796276743779-aa959f59-da40-4519-a9e7-accc5de2383f.json",
                 "bytes": 225
               },
               {
-                "arquivo": "spool/1796249421181-67a2a124-0aa2-446a-a0ca-e785af875d47.json",
+                "arquivo": "spool/1796276743875-09414235-ae61-48d2-a68f-c95eca4e6b4c.json",
                 "bytes": 216
               },
               {
-                "arquivo": "spool/1796249421593-4d31fb0c-5cf2-4c2d-a629-46c2c202fda6.json",
+                "arquivo": "spool/1796276743971-412040fd-2561-4c65-8e16-81f8cfed10ea.json",
                 "bytes": 216
               },
               {
-                "arquivo": "spool/1796249421870-789bf428-8f5d-43d9-ac71-36c388b99913.json",
+                "arquivo": "spool/1796276744061-5c5c93b4-b2e7-4e9b-9fc2-35a5d0f64fb5.json",
+                "bytes": 227
+              },
+              {
+                "arquivo": "spool/1796276744151-e70b6ec3-a22e-4ad4-8815-99953371e8f7.json",
+                "bytes": 240
+              },
+              {
+                "arquivo": "spool/1796276744239-8c510c23-0415-4fd1-927f-12481a5a64aa.json",
                 "bytes": 217
               },
               {
-                "arquivo": "spool/1796249422235-f60d2295-6a90-48f0-b8ad-c7d219f1af71.json",
+                "arquivo": "spool/1796276744331-49855472-3133-4303-a72c-25a679205925.json",
                 "bytes": 212
               },
               {
-                "arquivo": "spool/1796249422607-d7c6dfef-3bb8-42e1-bd07-4c5714b96720.json",
+                "arquivo": "spool/1796276744420-558bc560-a811-4783-999c-b01df4c2f75e.json",
                 "bytes": 212
               },
               {
-                "arquivo": "spool/1796249423058-0c1a5edb-5065-476c-b7b7-0253da05c5e1.json",
+                "arquivo": "spool/1796276744510-ba7d110c-733b-4f40-aca7-d215e177f81a.json",
                 "bytes": 276
               },
               {
-                "arquivo": "spool/1796249423480-da6a8c7d-343e-4797-b744-2c61931fc9b0.json",
+                "arquivo": "spool/1796276744603-4fbe85f1-c2be-4ab0-b26a-e19172d965d4.json",
                 "bytes": 255
               },
               {
-                "arquivo": "spool/1796249423827-02a3a6e1-4947-461e-8f4a-fa8731db1541.json",
+                "arquivo": "spool/1796276744694-11f7a573-fe73-4800-90a7-0900243a7acf.json",
                 "bytes": 289
               },
               {
-                "arquivo": "spool/1796249424264-740b08f5-b2b0-4135-b430-e1499c25e297.json",
+                "arquivo": "spool/1796276744784-0800821b-6f8f-444f-b5bb-863a7a6339c7.json",
                 "bytes": 324
               },
               {
-                "arquivo": "spool/1796249424665-2dc0e29c-47bf-4b24-8f24-5298090e5c0e.json",
+                "arquivo": "spool/1796276744877-eda663d8-6958-493a-8d7c-06b83dce6574.json",
                 "bytes": 254
               },
               {
-                "arquivo": "spool/1796249425012-3074b743-0c66-46b9-b5fc-b04d6cc37142.json",
+                "arquivo": "spool/1796276744971-abb4e3f2-bfa4-47ce-acce-359fc843efc6.json",
                 "bytes": 392
               },
               {
-                "arquivo": "spool/1796249425397-1c30d6e0-48b8-4204-922d-4a95c297e9fa.json",
+                "arquivo": "spool/1796276745070-ab379751-29ac-4d2f-ad5c-299dfa732e6c.json",
                 "bytes": 210
               },
               {
-                "arquivo": "spool/1796249425689-eb2f6609-07c4-409d-b827-0ca7b68f93f6.json",
+                "arquivo": "spool/1796276745160-fb7597f0-7fda-4917-a37a-89e6ce546078.json",
                 "bytes": 169
               },
               {
-                "arquivo": "spool/1796249426070-d2db9937-a5ec-493f-806f-06dd62da818e.json",
+                "arquivo": "spool/1796276745251-7c2c3e2c-27ea-467f-b864-c16854f216c0.json",
                 "bytes": 193
               }
             ],
@@ -851,7 +926,7 @@
               },
               {
                 "arquivo": "agentorbit.db-wal",
-                "bytes": 177192
+                "bytes": 263712
               },
               {
                 "arquivo": "config.json",
@@ -865,7 +940,7 @@
             "arquivosVarridos": [
               {
                 "arquivo": "agentorbit.db",
-                "bytes": 90112
+                "bytes": 122880
               },
               {
                 "arquivo": "config.json",
@@ -942,40 +1017,60 @@
             "target",
             "detail",
             "status",
-            "duration_ms"
+            "duration_ms",
+            "skill"
+          ],
+          "catalog": [
+            "name",
+            "model",
+            "belt_slot",
+            "first_seen",
+            "present"
+          ],
+          "skills": [
+            "name",
+            "slot",
+            "installed",
+            "first_seen",
+            "last_used_at",
+            "uses",
+            "errors",
+            "running"
           ]
         },
         "arquivosVarridos": [
           "config.json",
-          "spool/1796249418030-25b867fa-8b17-40ec-94e6-db1fa3b823e0.json",
-          "spool/1796249418412-1ddebbf5-f563-49ba-9599-4a60ce3f32d0.json",
-          "spool/1796249418780-069724de-38b5-465f-a2a4-314cf02476ec.json",
-          "spool/1796249419197-4d18c4d9-f682-4d7e-ae95-cc23ce91aaab.json",
-          "spool/1796249419577-fef7afa4-1169-4f0c-b853-2275b7000619.json",
-          "spool/1796249419818-187993e7-b435-4101-b0be-6d6e2b5bb996.json",
-          "spool/1796249420208-db3205de-7ae8-4c8b-b2f6-aabff3f61175.json",
-          "spool/1796249420557-e8d4c57f-14f5-49db-8369-41d8ef171e08.json",
-          "spool/1796249420844-7ab9bf98-0728-41fe-b97d-5e931568a3a9.json",
-          "spool/1796249421181-67a2a124-0aa2-446a-a0ca-e785af875d47.json",
-          "spool/1796249421593-4d31fb0c-5cf2-4c2d-a629-46c2c202fda6.json",
-          "spool/1796249421870-789bf428-8f5d-43d9-ac71-36c388b99913.json",
-          "spool/1796249422235-f60d2295-6a90-48f0-b8ad-c7d219f1af71.json",
-          "spool/1796249422607-d7c6dfef-3bb8-42e1-bd07-4c5714b96720.json",
-          "spool/1796249423058-0c1a5edb-5065-476c-b7b7-0253da05c5e1.json",
-          "spool/1796249423480-da6a8c7d-343e-4797-b744-2c61931fc9b0.json",
-          "spool/1796249423827-02a3a6e1-4947-461e-8f4a-fa8731db1541.json",
-          "spool/1796249424264-740b08f5-b2b0-4135-b430-e1499c25e297.json",
-          "spool/1796249424665-2dc0e29c-47bf-4b24-8f24-5298090e5c0e.json",
-          "spool/1796249425012-3074b743-0c66-46b9-b5fc-b04d6cc37142.json",
-          "spool/1796249425397-1c30d6e0-48b8-4204-922d-4a95c297e9fa.json",
-          "spool/1796249425689-eb2f6609-07c4-409d-b827-0ca7b68f93f6.json",
-          "spool/1796249426070-d2db9937-a5ec-493f-806f-06dd62da818e.json",
+          "spool/1796276743012-9c0199fa-f693-4384-87bf-95e9a54a1b56.json",
+          "spool/1796276743114-f1180e28-8bb8-41a2-96b4-0ee452cd453f.json",
+          "spool/1796276743216-e3b2afae-6844-4c75-a15f-6982bc4fb90e.json",
+          "spool/1796276743309-b9fe2b03-bce5-4695-9d9e-2c44bf70e4ae.json",
+          "spool/1796276743399-1a87fd69-d78b-4b89-8462-27c925b17601.json",
+          "spool/1796276743493-395118af-b8e3-497f-a7a7-db16f06d26d1.json",
+          "spool/1796276743589-9180d297-81d9-4650-a811-3d63264920c9.json",
+          "spool/1796276743682-c1c4a2bf-94c7-4251-aa0a-85a7bdfce75f.json",
+          "spool/1796276743779-aa959f59-da40-4519-a9e7-accc5de2383f.json",
+          "spool/1796276743875-09414235-ae61-48d2-a68f-c95eca4e6b4c.json",
+          "spool/1796276743971-412040fd-2561-4c65-8e16-81f8cfed10ea.json",
+          "spool/1796276744061-5c5c93b4-b2e7-4e9b-9fc2-35a5d0f64fb5.json",
+          "spool/1796276744151-e70b6ec3-a22e-4ad4-8815-99953371e8f7.json",
+          "spool/1796276744239-8c510c23-0415-4fd1-927f-12481a5a64aa.json",
+          "spool/1796276744331-49855472-3133-4303-a72c-25a679205925.json",
+          "spool/1796276744420-558bc560-a811-4783-999c-b01df4c2f75e.json",
+          "spool/1796276744510-ba7d110c-733b-4f40-aca7-d215e177f81a.json",
+          "spool/1796276744603-4fbe85f1-c2be-4ab0-b26a-e19172d965d4.json",
+          "spool/1796276744694-11f7a573-fe73-4800-90a7-0900243a7acf.json",
+          "spool/1796276744784-0800821b-6f8f-444f-b5bb-863a7a6339c7.json",
+          "spool/1796276744877-eda663d8-6958-493a-8d7c-06b83dce6574.json",
+          "spool/1796276744971-abb4e3f2-bfa4-47ce-acce-359fc843efc6.json",
+          "spool/1796276745070-ab379751-29ac-4d2f-ad5c-299dfa732e6c.json",
+          "spool/1796276745160-fb7597f0-7fda-4917-a37a-89e6ce546078.json",
+          "spool/1796276745251-7c2c3e2c-27ea-467f-b864-c16854f216c0.json",
           "agentorbit.db",
           "agentorbit.db-shm",
           "agentorbit.db-wal"
         ],
         "gravado": {
-          "eventos": 23,
+          "eventos": 25,
           "alvos": [
             "Explore"
           ],
@@ -989,6 +1084,7 @@
             "Read",
             "Bash",
             "WebFetch",
+            "Skill",
             "WebSearch",
             "Grep",
             "Glob",
@@ -1006,7 +1102,7 @@
         "arquivo": "agentorbit.db",
         "tabelas": {
           "agents": {
-            "linhas": 5,
+            "linhas": 6,
             "colunasDeTexto": {
               "name": {
                 "maxLen": 15,
@@ -1046,8 +1142,37 @@
               }
             }
           },
+          "catalog": {
+            "linhas": 59,
+            "colunasDeTexto": {
+              "name": {
+                "maxLen": 25,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              },
+              "model": {
+                "maxLen": 6,
+                "comQuebraDeLinha": 0,
+                "mascarados": 0,
+                "sk-": 0,
+                "ghp_/github_pat_": 0,
+                "Bearer": 0,
+                "AKIA": 0,
+                "caminho absoluto (C:\\ ou C:/)": 0,
+                "caminho absoluto (/Users/ ou /home/)": 0,
+                "URL com ?": 0
+              }
+            }
+          },
           "events": {
-            "linhas": 1179,
+            "linhas": 2947,
             "colunasDeTexto": {
               "event_uid": {
                 "maxLen": 36,
@@ -1146,7 +1271,7 @@
                 "URL com ?": 0
               },
               "detail": {
-                "maxLen": 73,
+                "maxLen": 76,
                 "comQuebraDeLinha": 0,
                 "mascarados": 0,
                 "sk-": 0,
@@ -1225,7 +1350,7 @@
             }
           },
           "spawns": {
-            "linhas": 12,
+            "linhas": 22,
             "colunasDeTexto": {
               "tool_use_id": {
                 "maxLen": 30,
@@ -1264,7 +1389,7 @@
                 "URL com ?": 0
               },
               "description": {
-                "maxLen": 32,
+                "maxLen": 37,
                 "comQuebraDeLinha": 0,
                 "mascarados": 0,
                 "sk-": 0,
@@ -1338,7 +1463,7 @@
             }
           },
           "tasks": {
-            "linhas": 12,
+            "linhas": 21,
             "colunasDeTexto": {
               "id": {
                 "maxLen": 17,
@@ -1389,7 +1514,7 @@
                 "URL com ?": 0
               },
               "description": {
-                "maxLen": 32,
+                "maxLen": 37,
                 "comQuebraDeLinha": 0,
                 "mascarados": 0,
                 "sk-": 0,
@@ -1462,7 +1587,7 @@
       "avisos": []
     }
   },
-  "geradoEm": "2026-12-02T22:10:26.682Z",
+  "geradoEm": "2026-12-03T05:45:45.499Z",
   "ambiente": {
     "node": "v24.16.0",
     "so": "Windows_NT 10.0.26200",

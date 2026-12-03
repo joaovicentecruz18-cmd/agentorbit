@@ -2,16 +2,17 @@
 // Só mostra o que vem do store (estado/stream do servidor ou --simulate).
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import type { AgentView, SessionView, TaskView } from '../../shared/protocol.ts';
+import type { AgentView, FeedEvent, SessionView, TaskView } from '../../shared/protocol.ts';
 import type { Store, StoreEvent, TaskChange } from '../state/store.ts';
 import { BeltView } from './belt.ts';
 import { CameraRig } from './camera.ts';
 import { CometSystem } from './comets.ts';
 import { DustView, dustUniforms } from './dust.ts';
-import { BELT_HALF_WIDTH, FIRST_ORBIT, MAX_MOONS, beltRadius, dustGapStrengths, dustOuterRadius, planetExtent, visibleMoons } from './layout.ts';
+import { BELT_HALF_WIDTH, FIRST_ORBIT, MAX_MOONS, beltRadius, dustGapStrengths, dustOuterRadius, planetExtent, skillArcMaxX, skillOverviewFit, visibleMoons } from './layout.ts';
 import { MoonView, type MoonEnd } from './moon.ts';
 import { createSharedUniforms, PlanetView, SphereSet, type SharedUniforms } from './planet.ts';
 import type { QualitySettings } from './quality.ts';
+import { SkillArc } from './skills.ts';
 import type { FrameInfo, HoverTarget, SceneModule, WorldApi } from './types.ts';
 
 const CLICK_SLOP_PX = 5;
@@ -21,6 +22,12 @@ const SHADOW_R = 2.9;
 /** Voo do planeta que sai do cinturão até a órbita (s). */
 /** Largura coberta pelo painel esquerdo (~300) e pelo feed à direita (~320). */
 const SIDE_PANELS_PX = 640;
+/** Painéis laterais separados (esquerdo ~310, feed à direita ~330) e espaço dos rótulos do arco de skills. */
+const LEFT_PANEL_PX = 310;
+const RIGHT_PANEL_PX = 330;
+const SKILL_LABEL_PX = 130;
+/** Meia largura do rótulo de um planeta na borda esquerda (nome + "N em execução"), para não ficar sob o painel. */
+const PLANET_LABEL_HALF_PX = 60;
 /** Elevação da câmera na visão geral (graus): alta o bastante para os anéis lerem como concêntricos. */
 const OVERVIEW_ELEVATION_DEG = 40;
 /** Reconferência dos cometas (a regra de sessão aberta depende do tempo) e limite quando há eventos. */
@@ -44,6 +51,9 @@ export class OrbitSystem implements SceneModule {
   private readonly belt: BeltView;
   private readonly dust = new DustView();
   private readonly comets = new CometSystem();
+  private readonly skills = new SkillArc();
+  private skillLanes = 0;
+  private readonly skillTarget = new THREE.Vector3();
   private dustPlaced = false;
   private cometsDirty = true;
   private cometsAt = -Infinity;
@@ -89,7 +99,8 @@ export class OrbitSystem implements SceneModule {
 
     this.rig = new CameraRig(world.camera, world.canvas, this.reducedMotion);
     this.belt = new BeltView(this.shared, this.spheres, { occluded: (pt) => this.behindShadow(pt, world.camera.position) });
-    world.scene.add(this.belt.group, this.comets.group);
+    world.scene.add(this.belt.group, this.comets.group, this.skills.group, this.skills.beams);
+    this.skills.setQuality(world.quality);
 
     const dom = this.labelRenderer.domElement;
     dom.style.position = 'absolute';
@@ -154,6 +165,17 @@ export class OrbitSystem implements SceneModule {
     this.labelRenderer.domElement.style.display = v ? '' : 'none';
   }
 
+  /** Voo até o nó da skill no arco (a câmera fica de frente para o plano do arco, um pouco acima). */
+  focusSkill(name: string): void {
+    if (!this.skills.worldOf(name, this.skillTarget)) return;
+    this.clearBeltFollow();
+    this.skills.setFocus(name);
+    this.tmpA.copy(this.skillTarget);
+    this.tmpB.set(-3, 4, 11);
+    this.rig.flyToFixed(this.tmpA, this.tmpB, false);
+    this.rig.userMoved = true; // não reenquadra a visão geral por cima do voo
+  }
+
   onHover(cb: HoverCb): () => void {
     this.hoverCbs.add(cb);
     return () => this.hoverCbs.delete(cb);
@@ -163,6 +185,7 @@ export class OrbitSystem implements SceneModule {
 
   setQuality(q: QualitySettings): void {
     this.shared.uOctaves.value = q.noiseOctaves;
+    this.skills.setQuality(q);
     if (q.level === this.currentLevel) return;
     const old = this.spheres;
     this.spheres = new SphereSet(q.level);
@@ -205,6 +228,20 @@ export class OrbitSystem implements SceneModule {
 
     this.updateDust(dt);
     this.updateComets(dt, realDt, frame);
+    this.world.renderer.getDrawingBufferSize(this.drawSize);
+    this.skills.update({
+      dt,
+      t: frame.t,
+      now: frame.now,
+      nowMs: now + this.store.clockOffset,
+      reduced: frame.reducedMotion,
+      outer: this.systemOuter(),
+      camera: this.world.camera,
+      drawSize: this.drawSize,
+      pixelRatio: this.world.renderer.getPixelRatio(),
+      cssW: this.canvas.clientWidth,
+      cssH: this.canvas.clientHeight,
+    });
     if (frame.now - this.subtitleAt >= SUBTITLE_MS) {
       this.subtitleAt = frame.now;
       this.updateSubtitles(now);
@@ -235,6 +272,7 @@ export class OrbitSystem implements SceneModule {
     this.belt.dispose();
     this.dust.dispose();
     this.comets.dispose();
+    this.skills.dispose();
     this.rig.dispose();
     this.spheres.dispose();
     this.labelRenderer.domElement.remove();
@@ -252,12 +290,16 @@ export class OrbitSystem implements SceneModule {
     if (e.type === 'reset') {
       this.cometsDirty = true;
       this.syncAll(true);
+      this.syncSkills(false);
     } else if (e.type === 'catalog') {
       this.refreshBelt(false);
       if (!this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
     } else if (e.type === 'event') {
       this.cometsDirty = true;
       this.applyChanges(e.agents, e.tasks, !e.replay, e.newAgents);
+      this.onSkillEvent(e.event, e.replay, e.skills.length > 0 || e.newSkills.length > 0);
+    } else if (e.type === 'skills') {
+      this.syncSkills(false);
     } else if (e.type === 'update') {
       this.applyChanges(e.agents, e.tasks, true, []);
     } else if (e.type === 'filter') {
@@ -265,6 +307,26 @@ export class OrbitSystem implements SceneModule {
       // filtro de projeto: luas de outros projetos saem e as do projeto entram, sem animação
       for (const name of this.planets.keys()) this.syncMoons(name, true);
     }
+  }
+
+  /** Atualiza o arco a partir do store; reenquadra a visão geral se o arco apareceu ou ganhou faixa. */
+  private syncSkills(live: boolean): void {
+    this.skills.setSkills(this.store.skillsBySlot(), Date.now() + this.store.clockOffset, live);
+    this.cometsDirty = true;
+    const lanes = this.skills.laneCount;
+    if (lanes !== this.skillLanes) {
+      this.skillLanes = lanes;
+      if (!this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
+    }
+  }
+
+  /** Uso de skill ao vivo: clarão no nó e feixe até o buraco negro ou o planeta que usou. */
+  private onSkillEvent(ev: FeedEvent, replay: boolean, changed: boolean): void {
+    if (changed) this.syncSkills(!replay);
+    if (replay || ev.tool !== 'Skill' || !ev.skill || ev.kind !== 'tool_start') return;
+    const planet = ev.agent === null ? undefined : this.planets.get(ev.agent);
+    this.skills.use(ev.skill, planet ? planet.position : null);
+    if (!planet) this.world.blackHole.pulse(this.reducedMotion ? 0.1 : 0.2);
   }
 
   private applyChanges(agents: AgentView[], tasks: TaskChange[], animate: boolean, newAgents: string[]): void {
@@ -300,6 +362,8 @@ export class OrbitSystem implements SceneModule {
     for (const a of agents) if (!this.planets.has(a.name)) this.addPlanet(a, instant, false);
     for (const a of agents) this.syncMoons(a.name, instant);
     this.refreshBelt(instant);
+    this.skills.setSkills(this.store.skillsBySlot(), Date.now() + this.store.clockOffset, false);
+    this.skillLanes = this.skills.laneCount;
     if (!this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
   }
 
@@ -398,6 +462,7 @@ export class OrbitSystem implements SceneModule {
 
   private overviewNow(instant: boolean): void {
     this.clearBeltFollow();
+    this.skills.setFocus(null);
     // os cometas NÃO entram no enquadramento: as órbitas podem passar das bordas da tela
     const maxR = this.systemOuter();
     const cam = this.world.camera;
@@ -413,8 +478,25 @@ export class OrbitSystem implements SceneModule {
       const distV = (maxR * 0.78) / tanV; // vista de ~40°, a elipse ocupa ~0.64 × raio de cada lado
       dist = Math.max(dist, distH, distV);
     }
-    dist = Math.min(590, dist);
     this.tmpA.set(0, 0, 0);
+    if (this.skills.count > 0) {
+      // com o arco de skills: sistema + arco + rótulos cabem na faixa livre; o alvo desloca-se à esquerda
+      const w = this.canvas.clientWidth || 1280;
+      const fit = skillOverviewFit({
+        maxR,
+        arcMaxX: skillArcMaxX(maxR, this.skills.slotSpan),
+        viewportW: w,
+        tanV,
+        aspect,
+        leftPx: LEFT_PANEL_PX + PLANET_LABEL_HALF_PX,
+        rightPx: RIGHT_PANEL_PX,
+        labelPx: SKILL_LABEL_PX,
+        minDist: dist,
+      });
+      dist = fit.dist;
+      this.tmpA.x = fit.targetX;
+    }
+    dist = Math.min(590, dist);
     this.tmpB.set(0, Math.sin(elev), Math.cos(elev)).multiplyScalar(dist);
     this.rig.flyToFixed(this.tmpA, this.tmpB, instant);
     if (this.planets.size > 0 || this.store.ready) this.framed = true;
@@ -430,6 +512,7 @@ export class OrbitSystem implements SceneModule {
 
   private readonly onPointerLeave = (): void => {
     this.hoverPending = false;
+    this.skills.setHover(null);
     for (const cb of this.hoverCbs) cb(null, 0, 0);
   };
 
@@ -445,7 +528,8 @@ export class OrbitSystem implements SceneModule {
     if (Math.hypot(ev.clientX - this.downX, ev.clientY - this.downY) >= CLICK_SLOP_PX) return;
     this.aim(ev.clientX, ev.clientY);
     const hit = this.pick();
-    if (hit.belt) this.focusAgent(hit.belt);
+    if (hit.skill) this.focusSkill(hit.skill);
+    else if (hit.belt) this.focusAgent(hit.belt);
     else if (hit.planet) this.focusAgent(hit.planet.name);
   };
 
@@ -460,7 +544,7 @@ export class OrbitSystem implements SceneModule {
   }
 
   /** Raio contra esferas de planetas/luas (com tolerância mínima em pixels) e o buraco negro. */
-  private pick(): { planet: PlanetView | null; moon: MoonView | null; belt: string | null; comet: string | null; blackHole: boolean } {
+  private pick(): { planet: PlanetView | null; moon: MoonView | null; belt: string | null; comet: string | null; skill: string | null; blackHole: boolean } {
     const ray = this.raycaster.ray;
     let bestT = Infinity;
     let planet: PlanetView | null = null;
@@ -503,12 +587,21 @@ export class OrbitSystem implements SceneModule {
       moon = null;
       comet = null;
     }
+    let skill: string | null = null;
+    const sk = this.skills.pick(ray);
+    if (sk && sk.t < bestT) {
+      skill = sk.name;
+      planet = null;
+      moon = null;
+      belt = null;
+      comet = null;
+    }
     let blackHole = false;
-    if (!planet && !belt && !comet) {
+    if (!planet && !belt && !comet && !skill) {
       ray.closestPointToPoint(this.tmpA.set(0, 0, 0), this.tmpB);
       blackHole = this.tmpB.length() < BLACK_HOLE_PICK_R;
     }
-    return { planet, moon, belt, comet, blackHole };
+    return { planet, moon, belt, comet, skill, blackHole };
   }
 
   /**
@@ -541,11 +634,13 @@ export class OrbitSystem implements SceneModule {
   }
 
   private processHover(): void {
-    if (this.hoverCbs.size === 0) return;
     this.aim(this.hoverX, this.hoverY);
     const hit = this.pick();
+    this.skills.setHover(hit.skill);
+    if (this.hoverCbs.size === 0) return;
     let target: HoverTarget | null = null;
-    if (hit.belt) target = { kind: 'belt', agent: hit.belt };
+    if (hit.skill) target = { kind: 'skill', name: hit.skill };
+    else if (hit.belt) target = { kind: 'belt', agent: hit.belt };
     else if (hit.comet) target = { kind: 'session', sessionId: hit.comet };
     else if (hit.moon) target = { kind: 'moon', taskId: hit.moon.taskId };
     else if (hit.planet) target = { kind: 'planet', agent: hit.planet.name };

@@ -10,6 +10,8 @@ export interface SceneControls {
   focusAgent(name: string): void;
   /** Hover na cena (planeta, lua, cometa, buraco negro ou nada). Devolve a função para cancelar. */
   onHover(cb: (target: HoverTarget | null, clientX: number, clientY: number) => void): () => void;
+  /** Voo da câmera até o nó da skill no arco. */
+  focusSkill(name: string): void;
   /** Voo até a visão geral (mesmo que Esc). */
   overview(): void;
   /** Aproxima (factor < 1) ou afasta (factor > 1) a câmera em relação ao alvo atual, com animação curta. */

@@ -246,6 +246,8 @@ async function status(settingsPath: string, port: number, paths: ReturnType<type
     try {
       const n = (db.prepare('SELECT COUNT(*) AS n FROM catalog WHERE present = 1').get() as { n: number }).n;
       console.log(`Catálogo   ${n} agentes instalados`);
+      const sk = db.prepare('SELECT COALESCE(SUM(installed), 0) AS i, COALESCE(SUM(CASE WHEN uses > 0 THEN 1 ELSE 0 END), 0) AS u FROM skills').get() as { i: number; u: number };
+      console.log(`Skills     ${sk.i} instaladas, ${sk.u} usadas`);
     } catch {
       // banco sem a tabela
     }

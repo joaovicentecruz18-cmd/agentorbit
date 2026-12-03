@@ -70,4 +70,6 @@ export type HoverTarget =
   | { kind: 'moon'; taskId: string }
   /** Sessão aberta do Claude Code (cometa no anel externo). */
   | { kind: 'session'; sessionId: string }
+  /** Skill (nó do arco de skills). */
+  | { kind: 'skill'; name: string }
   | { kind: 'blackhole' };

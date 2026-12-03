@@ -1,7 +1,7 @@
 // Dados prontos para o HUD a partir do Store (respeitando o filtro de projeto).
 // Puro (sem DOM): testado em tests/hud.test.ts.
 import type { AgentStatus } from '../../core/state-machine.ts';
-import type { AgentView, FeedEvent, SessionView, TaskView } from '../../shared/protocol.ts';
+import type { AgentView, FeedEvent, SessionView, SkillView, TaskView } from '../../shared/protocol.ts';
 import type { Store } from '../state/store.ts';
 import { formatAgo } from './format.ts';
 
@@ -54,6 +54,41 @@ export function beltTooltip(store: Store, name: string): { title: string; model:
     model: c.model,
     status: 'Nunca usado',
     note: 'Instalado em ~/.claude/agents. Vira planeta na primeira vez que rodar.',
+  };
+}
+
+export type SkillRow = { name: string; installed: boolean; uses: number; errors: number; running: number; sub: string };
+
+/** Texto "3 usos · último há 2 min" ou "instalada · nunca usada". */
+function skillSub(k: SkillView, now: number): string {
+  if (k.uses === 0 && k.lastUsedAt === null) return k.installed ? 'instalada · nunca usada' : 'nunca usada';
+  const usos = `${k.uses} ${k.uses === 1 ? 'uso' : 'usos'}`;
+  return k.lastUsedAt === null ? usos : `${usos} · último ${formatAgo(k.lastUsedAt, now)}`;
+}
+
+/** Skills da lista: usadas por último uso (mais recente primeiro), depois as nunca usadas em ordem alfabética. */
+export function skillRows(store: Store, localNow: number): SkillRow[] {
+  const now = localNow + store.clockOffset;
+  const all = [...store.skills.values()];
+  const used = all.filter((k) => k.lastUsedAt !== null).sort((a, b) => (b.lastUsedAt as number) - (a.lastUsedAt as number) || a.name.localeCompare(b.name, 'pt-BR'));
+  const unused = all.filter((k) => k.lastUsedAt === null).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return [...used, ...unused].map((k) => ({ name: k.name, installed: k.installed, uses: k.uses, errors: k.errors, running: k.running, sub: skillSub(k, now) }));
+}
+
+export type SkillTooltip = { title: string; origin: string; uses: string; errors: string; lastUse: string; running: boolean };
+
+/** Texto do tooltip de uma skill; null se ela sumiu da lista. */
+export function skillTooltip(store: Store, name: string, localNow: number): SkillTooltip | null {
+  const k = store.skills.get(name);
+  if (!k) return null;
+  const now = localNow + store.clockOffset;
+  return {
+    title: k.name,
+    origin: k.installed ? 'Instalada em ~/.claude/skills' : 'Não instalada (skill de plugin ou de projeto)',
+    uses: String(k.uses),
+    errors: String(k.errors),
+    lastUse: k.lastUsedAt === null ? 'nunca usada' : formatAgo(k.lastUsedAt, now),
+    running: k.running > 0,
   };
 }
 

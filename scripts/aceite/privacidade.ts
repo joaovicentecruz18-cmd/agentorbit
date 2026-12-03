@@ -130,6 +130,8 @@ function buildPayloads(root: string, mk: (l: string) => string, session: string)
     { ...base, hook_event_name: 'PostToolUse', tool_name: 'Read', tool_use_id: 'toolu_r1', tool_input: { file_path: join(cwd, 'README.md') }, tool_response: { file: { filePath: join(cwd, 'README.md'), content: mk('CONTEUDOARQUIVO') } }, duration_ms: 5 },
     { ...base, hook_event_name: 'PreToolUse', tool_name: 'WebFetch', tool_use_id: 'toolu_f1', tool_input: { url: `https://example.com/pagina/x?token=${mk('URLQUERY')}&b=1`, prompt: mk('WEBFETCHPROMPT') } },
     { ...base, hook_event_name: 'PreToolUse', tool_name: 'WebFetch', tool_use_id: 'toolu_f2', tool_input: { url: `https://usuario:${mk('URLSENHA')}@host-interno.test:8443/a/b?c=${mk('URLQUERY2')}#${mk('URLFRAG')}` } },
+    { ...base, hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_use_id: 'toolu_k1', tool_input: { skill: 'pdf', args: mk('SKILLARGS') } },
+    { ...base, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_use_id: 'toolu_k1', tool_input: { skill: 'pdf', args: mk('SKILLARGS2') }, tool_response: { success: true, commandName: mk('SKILLRESP') }, duration_ms: 9 },
     { ...base, hook_event_name: 'PreToolUse', tool_name: 'WebSearch', tool_use_id: 'toolu_s1', tool_input: { query: mk('WEBSEARCH') } },
     { ...base, hook_event_name: 'PreToolUse', tool_name: 'Grep', tool_use_id: 'toolu_g1', tool_input: { pattern: mk('GREP'), path: `C:\\${mk('GREPPATH')}` } },
     { ...base, hook_event_name: 'PreToolUse', tool_name: 'Glob', tool_use_id: 'toolu_g2', tool_input: { pattern: `**/${mk('GLOB')}*.ts` } },

@@ -113,6 +113,7 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 - **Cometas:** cada sessão aberta do Claude Code é um cometa numa órbita grande, fora do cinturão. Sessão ativa brilha mais e anda mais rápido. O cometa some quando a sessão termina ou fica 30 min sem eventos. Passe o mouse na cabeça para ver o projeto e há quanto tempo a sessão começou.
 - **Poeira:** os anéis finos em volta do buraco negro são decoração, mas brilham mais com mais atividade, e cada planeta abre uma faixa vazia na sua órbita.
 - **Cinturão externo:** os agentes instalados em `~/.claude/agents` que ainda não rodaram aparecem como planetas pequenos num cinturão além da última órbita, e na aba Agentes em "Disponíveis — nunca usados". Na primeira vez que um deles roda, ele sai do cinturão e ganha órbita própria. Agentes novos ou apagados na pasta aparecem ou somem em até 15 s. Agentes de projeto (`.claude/agents` dentro de um projeto) só aparecem quando rodam.
+- **Arco de skills:** cada skill é um nó num arco vertical à direita do sistema, sempre no mesmo lugar (até 17 por faixa, até 5 faixas). Nó só com contorno = instalada e nunca usada; preenchido = já usada, mais forte quanto mais recente; itálico e mais pálido = veio de plugin ou projeto (fora de `~/.claude/skills`); vermelho por alguns segundos = erro. Quando uma skill é usada, o nó brilha e sai um feixe até o buraco negro (ou até o planeta do subagente que a usou). Clique no nó ou na aba Agentes, em "Skills", para voar até ele; o hover mostra usos, erros e último uso. Skills novas ou apagadas na pasta aparecem ou somem em até 15 s.
 - Barra lateral: agentes, sessões e projetos (filtro por projeto), histórico das últimas tarefas e ajustes (qualidade gráfica, nomes na cena, modo estrito, tempo para ocioso).
 - Feed à direita: os eventos ao vivo.
 - Qualidade: **Automática** (padrão) baixa o nível se o FPS cair abaixo de 50 e volta quando sobra folga. Para fixar pela URL use `?q=alta`, `?q=media` ou `?q=baixa`.
@@ -121,11 +122,13 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 
 O AgentOrbit grava **metadados**, nunca conteúdo. Cada hook passa por uma lista de campos permitidos antes de gravar ou enviar.
 
-**É gravado:** horário; sessão; nome do projeto (só o nome da pasta); tipo de evento; nome da ferramenta; caminho **relativo** do arquivo dentro do projeto; só o host de URLs acessadas (sem caminho nem query); tipo e modelo do subagente; duração; status (concluída, erro, interrompida); a descrição curta que o próprio Claude dá às chamadas `Agent`/`Bash` (até 80 caracteres, sem quebras de linha, com segredos mascarados).
+**É gravado:** horário; sessão; nome do projeto (só o nome da pasta); tipo de evento; nome da ferramenta; caminho **relativo** do arquivo dentro do projeto; só o host de URLs acessadas (sem caminho nem query); tipo e modelo do subagente; nome da skill usada; duração; status (concluída, erro, interrompida); a descrição curta que o próprio Claude dá às chamadas `Agent`/`Bash` (até 80 caracteres, sem quebras de linha, com segredos mascarados).
 
-**Da pasta `~/.claude/agents`** o servidor lê só o `name` e o `model` do cabeçalho de cada arquivo (primeiros 4 KB); a descrição e o resto do arquivo nunca são lidos para o banco. No modo simulação a pasta não é lida.
+**Da pasta `~/.claude/agents`** o servidor lê só o `name` e o `model` do cabeçalho de cada arquivo (primeiros 4 KB); a descrição e o resto do arquivo nunca são lidos para o banco. **De `~/.claude/skills`** lê só o `name` do `SKILL.md` de cada pasta. No modo simulação nenhuma das duas pastas é lida.
 
-**Nunca é gravado:** prompts (de `UserPromptSubmit` só fica o fato de que houve um), código, conteúdo de arquivos, saídas de ferramentas, comandos completos, URLs com query, transcripts, mensagens dos subagentes, títulos de sessão.
+**Skills:** quando o Claude usa uma skill, fica só o nome dela (`tool_input.skill`). Os argumentos (`args`) são texto livre e nunca são lidos. O nome da skill continua no modo estrito, como o tipo do subagente.
+
+**Nunca é gravado:** prompts (de `UserPromptSubmit` só fica o fato de que houve um), código, conteúdo de arquivos, saídas de ferramentas, comandos completos, URLs com query, transcripts, mensagens dos subagentes, títulos de sessão, argumentos de skills.
 
 A descrição passa por sanitização: quebras de linha removidas, texto truncado e padrões de segredo mascarados (`sk-…`, `ghp_…`, `Bearer …`, chaves longas). Como é texto escrito pelo Claude, ela ainda pode citar um caminho absoluto. Se isso incomoda, use o modo estrito.
 

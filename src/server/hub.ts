@@ -1,5 +1,6 @@
 // Hub do WebSocket: clientes, difusão e medição de latência ponta a ponta.
 import type { ApplyResult } from '../core/ingest.ts';
+import { skillViews } from '../core/catalog.ts';
 import type { Db } from '../core/db.ts';
 import type { LatencyStats, ServerMessage } from '../shared/protocol.ts';
 import { agentViews, feedEvent, sessionViews, taskViews } from './state.ts';
@@ -83,6 +84,7 @@ export function createHub(db: Db) {
       agents: agentViews(db, [...result.agents]),
       tasks: taskViews(db, [...result.tasks]),
       sessions: sessionViews(db, [...result.sessions]),
+      skills: skillViews(db, [...result.skills]),
     });
   }
 

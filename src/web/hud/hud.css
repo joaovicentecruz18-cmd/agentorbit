@@ -193,6 +193,18 @@
   max-height: 50vh;
   overflow-y: auto;
 }
+.skill-tag {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid var(--navy-line);
+  border-radius: 999px;
+  color: var(--muted2);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.hud-tooltip .tt-live {
+  color: var(--gold);
+}
 .belt-row .row-title {
   font-weight: 500;
 }

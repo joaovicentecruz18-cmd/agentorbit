@@ -8,6 +8,7 @@ import type {
   FeedEvent,
   ServerMessage,
   SessionView,
+  SkillView,
   TaskView,
 } from '../../shared/protocol.ts';
 
@@ -18,11 +19,23 @@ export type TaskChange = { task: TaskView; previous: TaskView | undefined };
 export type StoreEvent =
   /** Snapshot novo (primeira conexão ou reconexão): reconstruir tudo sem animação. */
   | { type: 'reset' }
-  | { type: 'event'; event: FeedEvent; replay: boolean; tasks: TaskChange[]; agents: AgentView[]; newAgents: string[] }
+  | {
+      type: 'event';
+      event: FeedEvent;
+      replay: boolean;
+      tasks: TaskChange[];
+      agents: AgentView[];
+      newAgents: string[];
+      /** Skills que o evento mudou (uso começou/terminou) e as que apareceram agora pela primeira vez. */
+      skills: SkillView[];
+      newSkills: string[];
+    }
   | { type: 'update'; tasks: TaskChange[]; agents: AgentView[] }
   | { type: 'stats'; eventsPerMin: number }
   /** Lista de agentes instalados mudou: o cinturão e a lista do HUD devem se refazer. */
   | { type: 'catalog' }
+  /** Lista de skills mudou (instalada ou removida): o arco e a lista do HUD devem se refazer. */
+  | { type: 'skills' }
   | { type: 'connection'; state: ConnectionState }
   /** Ajustes do servidor mudaram (modo estrito, ociosidade). persisted = false na simulação. */
   | { type: 'config'; persisted: boolean }
@@ -42,6 +55,8 @@ export class Store {
   agents = new Map<string, AgentView>();
   /** Agentes instalados em ~/.claude/agents (usados ou não). */
   catalog = new Map<string, CatalogEntry>();
+  /** Skills instaladas em ~/.claude/skills ou já usadas. */
+  skills = new Map<string, SkillView>();
   tasks = new Map<string, TaskView>();
   sessions = new Map<string, SessionView>();
   feed: FeedEvent[] = [];
@@ -84,6 +99,7 @@ export class Store {
         const s = msg.snapshot;
         this.agents = new Map(s.agents.map((a) => [a.name, a]));
         this.catalog = new Map((s.catalog ?? []).map((c) => [c.name, c]));
+        this.skills = new Map((s.skills ?? []).map((k) => [k.name, k]));
         this.tasks = new Map(s.tasks.map((t) => [t.id, t]));
         this.sessions = new Map(s.sessions.map((x) => [x.id, x]));
         this.feed = s.feed.slice(-FEED_LIMIT);
@@ -105,13 +121,16 @@ export class Store {
         const newAgents = msg.agents.filter((a) => !this.agents.has(a.name)).map((a) => a.name);
         for (const a of msg.agents) this.agents.set(a.name, a);
         for (const s of msg.sessions) this.sessions.set(s.id, s);
+        const skills = msg.skills ?? [];
+        const newSkills = skills.filter((k) => !this.skills.has(k.name)).map((k) => k.name);
+        for (const k of skills) this.skills.set(k.name, k);
         const tasks = this.mergeTasks(msg.tasks);
         this.feed.push(msg.event);
         if (this.feed.length > FEED_LIMIT) this.feed.splice(0, this.feed.length - FEED_LIMIT);
         const p = msg.event.project;
         if (p && !this.projects.includes(p)) this.projects = [...this.projects, p].sort();
         this.pruneFinished();
-        this.emit({ type: 'event', event: msg.event, replay: msg.replay, tasks, agents: msg.agents, newAgents });
+        this.emit({ type: 'event', event: msg.event, replay: msg.replay, tasks, agents: msg.agents, newAgents, skills, newSkills });
         break;
       }
       case 'update': {
@@ -129,6 +148,10 @@ export class Store {
       case 'catalog':
         this.catalog = new Map(msg.catalog.map((c) => [c.name, c]));
         this.emit({ type: 'catalog' });
+        break;
+      case 'skills':
+        this.skills = new Map(msg.skills.map((k) => [k.name, k]));
+        this.emit({ type: 'skills' });
         break;
       case 'config':
         this.config = msg.config;
@@ -158,6 +181,11 @@ export class Store {
       out.push(s);
     }
     return out.sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
+  }
+
+  /** Skills na ordem do arco (slot). */
+  skillsBySlot(): SkillView[] {
+    return [...this.skills.values()].sort((a, b) => a.slot - b.slot);
   }
 
   /** Planetas na ordem das órbitas (slot). */

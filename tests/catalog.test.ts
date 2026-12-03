@@ -211,7 +211,7 @@ describe('servidor', () => {
     put(dir, 'um.md', `---\nname: um\ndescription: ${CANARY}\nmodel: haiku\n---\n`);
     const c = await boot(false, claude);
     const hello = await c.waitFor('hello');
-    expect(hello.protocol).toBe(2);
+    expect(hello.protocol).toBe(3);
     expect(hello.snapshot.catalog).toEqual([{ name: 'um', model: 'haiku', seed: fnv1a32('um'), beltSlot: 0 }]);
     put(dir, 'dois.md', '---\nname: dois\n---\n');
     const msg = await c.waitFor('catalog');

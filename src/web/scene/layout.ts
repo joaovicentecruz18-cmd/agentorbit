@@ -323,3 +323,108 @@ export function cometOrbit(sessionId: string, systemOuter: number): CometOrbit {
     direction: rng() < 0.5 ? -1 : 1,
   };
 }
+
+// ---------------------------------------------------------------- arco de skills
+// Arco vertical num plano perpendicular ao disco (plano z = 0, a oeste-leste da visão geral), à
+// direita do sistema e fora do cinturão. O lugar de cada nó depende só do slot (nunca muda
+// quando outra skill entra): o slot 0 fica no meio, os seguintes se alternam para cima e para
+// baixo; passados SKILL_ARC_CAP nós, a faixa seguinte é um arco um pouco mais para fora.
+
+export const SKILL_ARC = {
+  /** Raio do arco da primeira faixa (unidades). */
+  radius: 44,
+  /** Passo angular entre nós vizinhos (rad). */
+  step: (5.2 * Math.PI) / 180,
+  /** Nós por faixa (ímpar: o do meio mais os pares). */
+  cap: 17,
+  /** Distância radial entre faixas. */
+  laneGap: 7,
+  maxLanes: 5,
+  /** Folga entre a borda do sistema (cinturão incluído) e o ponto mais interno do arco. */
+  margin: 6,
+} as const;
+export const SKILL_ARC_MAX = SKILL_ARC.cap * SKILL_ARC.maxLanes;
+
+/** Faixa e posição angular (índice com sinal: 0 no meio) de um slot; null = além da capacidade. */
+export function skillArcIndex(slot: number): { lane: number; m: number } | null {
+  if (!Number.isInteger(slot) || slot < 0 || slot >= SKILL_ARC_MAX) return null;
+  const lane = Math.floor(slot / SKILL_ARC.cap);
+  const j = slot % SKILL_ARC.cap;
+  const m = j === 0 ? 0 : j % 2 === 1 ? (j + 1) / 2 : -j / 2;
+  return { lane, m };
+}
+
+/** Posição do nó no referencial do arco (centro do círculo na origem do grupo); null = sem lugar. */
+export function skillLocalPosition(slot: number): [number, number, number] | null {
+  const k = skillArcIndex(slot);
+  if (!k) return null;
+  const r = SKILL_ARC.radius + k.lane * SKILL_ARC.laneGap;
+  const phi = k.m * SKILL_ARC.step;
+  return [Math.cos(phi) * r, Math.sin(phi) * r, 0];
+}
+
+/** Quantas faixas o arco precisa para `count` skills (0 = sem arco). */
+export function skillArcLanes(count: number): number {
+  if (count <= 0) return 0;
+  return Math.min(SKILL_ARC.maxLanes, Math.ceil(count / SKILL_ARC.cap));
+}
+
+/** X do centro do círculo: o ponto mais interno (extremos da faixa 0) fica `margin` além de `systemOuter`. */
+export function skillArcCenterX(systemOuter: number): number {
+  const maxPhi = Math.floor(SKILL_ARC.cap / 2) * SKILL_ARC.step;
+  return systemOuter + SKILL_ARC.margin - SKILL_ARC.radius * Math.cos(maxPhi);
+}
+
+/** Maior X que o arco alcança com `count` skills. */
+export function skillArcMaxX(systemOuter: number, count: number): number {
+  return skillArcCenterX(systemOuter) + SKILL_ARC.radius + SKILL_ARC.laneGap * Math.max(0, skillArcLanes(count) - 1);
+}
+
+/** Extensão angular ocupada de cada faixa (índices com sinal), para o traço do arco. */
+export function skillLaneSpans(count: number): Array<{ lane: number; min: number; max: number }> {
+  const out = new Map<number, { lane: number; min: number; max: number }>();
+  for (let slot = 0; slot < Math.min(count, SKILL_ARC_MAX); slot++) {
+    const k = skillArcIndex(slot);
+    if (!k) continue;
+    const s = out.get(k.lane);
+    if (s) {
+      s.min = Math.min(s.min, k.m);
+      s.max = Math.max(s.max, k.m);
+    } else out.set(k.lane, { lane: k.lane, min: k.m, max: k.m });
+  }
+  return [...out.values()];
+}
+
+/**
+ * Enquadramento da visão geral com o arco: o conteúdo (de -1.08·maxR até o arco) mais a largura
+ * dos rótulos cabe na faixa livre entre os painéis. Devolve a distância (nunca menor que `minDist`)
+ * e o X do alvo da câmera (o sistema desloca-se para a esquerda para sobrar espaço ao arco).
+ */
+export function skillOverviewFit(o: {
+  maxR: number;
+  arcMaxX: number;
+  viewportW: number;
+  tanV: number;
+  aspect: number;
+  leftPx: number;
+  rightPx: number;
+  labelPx: number;
+  minDist: number;
+}): { dist: number; targetX: number } {
+  const free = Math.max(1, o.viewportW - o.leftPx - o.rightPx);
+  const usable = Math.max(free - o.labelPx, free * 0.4);
+  const left = o.maxR * 1.08;
+  const contentW = left + o.arcMaxX;
+  const half = o.viewportW / 2;
+  const dist = Math.max(o.minDist, half / ((usable / contentW) * o.tanV * o.aspect));
+  const ppu = half / (dist * o.tanV * o.aspect);
+  const contentLeftPx = o.leftPx + (usable - contentW * ppu) / 2;
+  return { dist, targetX: (half - contentLeftPx) / ppu - left };
+}
+
+/** Brilho de recência do nó (0..1): 1 agora, decai com meia-vida de ~25 min até um piso de 0.3. */
+export function skillRecency(lastUsedAt: number | null, now: number): number {
+  if (lastUsedAt === null) return 0;
+  const age = Math.max(0, now - lastUsedAt);
+  return 0.3 + 0.7 * 0.5 ** (age / (25 * 60_000));
+}

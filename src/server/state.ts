@@ -1,5 +1,5 @@
 // Consultas puras sobre o banco, devolvendo os tipos do protocolo (snake_case → camelCase).
-import { catalogViews } from '../core/catalog.ts';
+import { catalogViews, skillViews } from '../core/catalog.ts';
 import type { Db } from '../core/db.ts';
 import type { TaskStatus } from '../core/state-machine.ts';
 import type { AgentView, ClientConfig, FeedEvent, SessionView, Snapshot, TaskView } from '../shared/protocol.ts';
@@ -95,7 +95,7 @@ export function sessionViews(db: Db, ids?: readonly string[]): SessionView[] {
 }
 
 const FEED_SELECT = `
-  SELECT event_uid, ts, received_at, session_id, project, agent, task_id, kind, tool, target, detail, status, duration_ms
+  SELECT event_uid, ts, received_at, session_id, project, agent, task_id, kind, tool, skill, target, detail, status, duration_ms
   FROM events`;
 
 function mapFeed(r: Row): FeedEvent {
@@ -109,6 +109,7 @@ function mapFeed(r: Row): FeedEvent {
     taskId: r.task_id as string | null,
     kind: r.kind as string,
     tool: r.tool as string | null,
+    skill: r.skill as string | null,
     target: r.target as string | null,
     detail: r.detail as string | null,
     status: r.status as string | null,
@@ -158,6 +159,7 @@ export function buildSnapshot(db: Db, opts: { simulate: boolean; config: Config;
     config: clientConfig(opts.config),
     agents: agentViews(db),
     catalog: opts.simulate ? [] : catalogViews(db),
+    skills: skillViews(db),
     tasks,
     sessions,
     feed,

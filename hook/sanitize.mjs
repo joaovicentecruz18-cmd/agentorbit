@@ -31,6 +31,7 @@ export const MAX_PROJECT = 64;
  * @property {string} [target]       caminho relativo ao projeto, ou só o host de uma URL
  * @property {string} [description]  descrição curta de campo estruturado (Agent/Bash), sanitizada
  * @property {string} [subagentType] tool_input.subagent_type da ferramenta Agent
+ * @property {string} [skill]        tool_input.skill da ferramenta Skill (só o nome; args nunca são lidos)
  * @property {string} [model]        id do modelo (Agent input, resolvedModel, frontmatter ou SessionStart)
  * @property {ModelSource} [modelSource]
  * @property {string} [spawnedAgentId] tool_response.agentId da ferramenta Agent
@@ -70,6 +71,8 @@ const MODEL_SOURCES = /** @type {const} */ (['input', 'resolved', 'frontmatter',
 
 /** Ferramentas de subagente (Agent; Task é o nome antigo). */
 export const AGENT_TOOLS = ['Agent', 'Task'];
+/** Ferramenta que executa uma skill. */
+export const SKILL_TOOL = 'Skill';
 /** Ferramentas cujo alvo é um arquivo: guardamos só o caminho relativo. */
 const FILE_TOOLS = { Read: 'file_path', Edit: 'file_path', MultiEdit: 'file_path', Write: 'file_path', NotebookEdit: 'notebook_path', NotebookRead: 'notebook_path' };
 /** Ferramentas com URL: guardamos só o host. */
@@ -308,6 +311,9 @@ export function extractEvent(payload, meta) {
           }
           if (ev.durationMs === undefined) ev.durationMs = cleanDuration(res.totalDurationMs);
         }
+      } else if (tool === SKILL_TOOL) {
+        // só o nome da skill (identificador, vale também no modo estrito); input.args é texto livre e nunca é lido
+        ev.skill = cleanId(input.skill);
       } else if (!strict && tool) {
         if (Object.hasOwn(FILE_TOOLS, tool)) {
           ev.target = relativeTarget(input[FILE_TOOLS[/** @type {keyof typeof FILE_TOOLS} */ (tool)]], payload.cwd);
@@ -354,6 +360,7 @@ export function validateWireEvent(obj) {
     target: strict ? undefined : cleanText(obj.target, MAX_TARGET),
     description: strict ? undefined : cleanText(obj.description, MAX_DESC),
     subagentType: cleanId(obj.subagentType),
+    skill: obj.tool === SKILL_TOOL ? cleanId(obj.skill) : undefined,
     model: cleanId(obj.model),
     modelSource: oneOf(obj.modelSource, MODEL_SOURCES),
     spawnedAgentId: cleanRef(obj.spawnedAgentId),

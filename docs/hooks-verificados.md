@@ -83,6 +83,7 @@ Todos os 10 eventos pedidos existem. Outros relevantes, que ficam para depois: `
 - Ferramenta que cria subagente: `tool_name` = `"Agent"`; `tool_input`: `prompt`, `description`, `subagent_type`, `model` (opcional). [#pretooluse-input](https://code.claude.com/docs/en/hooks#pretooluse-input)
 - "When a subagent calls a tool, tool events such as PreToolUse and PostToolUse fire the same configured hooks as in the main conversation, and the input carries the agent_id and agent_type common input fields that identify the subagent." [#common-input-fields](https://code.claude.com/docs/en/hooks#common-input-fields)
 - `tool_response` da ferramenta `Agent` (PostToolUse): `status` (`completed` ou `async_launched`), `agentId`, `content`, `resolvedModel`, `modelsUsed`, `totalTokens`, `totalDurationMs`, `totalToolUseCount`, `usage`. [#posttooluse](https://code.claude.com/docs/en/hooks#posttooluse)
+- Ferramenta de skill: `tool_name` = `"Skill"`; `tool_input` = `{ skill: string, args?: string }` (nome da skill, com prefixo `plugin:` quando vem de plugin; `args` é texto livre do usuário). O AgentOrbit lê **só** `skill` (`cleanId`; nome com cara de segredo é descartado) e nunca `args`. O nome é identificador, então fica também no modo estrito (como `subagent_type`). Vale para PreToolUse, PostToolUse e PostToolUseFailure. Observado no banco real: 2 eventos `Skill` antes deste suporte, sem nome.
 
 ### Modelo
 
