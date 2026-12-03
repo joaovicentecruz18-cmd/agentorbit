@@ -1,10 +1,12 @@
-// Céu: estrelas em 3 camadas com paralaxe + nebulosa procedural gravada num cubemap.
-// Decoração com seed fixa: não representa dado nenhum.
+// Céu: estrelas em 3 camadas com paralaxe + cubemap de fundo. O fundo é a Via Láctea renderizada
+// no Blender (public/ceu.webp, de scripts/blender/ceu.py); até a imagem chegar (ou se faltar),
+// fica a nebulosa procedural. Decoração com seed fixa: não representa dado nenhum.
 import * as THREE from 'three';
 import { QUALITY_PRESETS, type QualitySettings } from './quality.ts';
 import type { FrameInfo, SceneModule } from './types.ts';
 import nebulaVert from './shaders/sky.nebula.vert.glsl?raw';
 import nebulaFrag from './shaders/sky.nebula.frag.glsl?raw';
+import panoFrag from './shaders/sky.pano.frag.glsl?raw';
 import starsVert from './shaders/sky.stars.vert.glsl?raw';
 import starsFrag from './shaders/sky.stars.frag.glsl?raw';
 
@@ -14,7 +16,11 @@ const LAYERS = [
   { radius: 900, share: 0.3, size: 2.2 },
   { radius: 2000, share: 0.5, size: 1.9 },
 ] as const;
-const CUBE_SIZE = 512;
+/** 1024 por face casa com a panorâmica de 4096 × 2048 (~0,09° por pixel). sRGB 8 bits: 25 MB. */
+const CUBE_SIZE = 1024;
+const PANO_URL = './ceu.webp';
+/** Brilho do céu do Blender na cena (a imagem usa a faixa toda dos 8 bits, para ter precisão). */
+const PANO_GAIN = 0.4;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -31,32 +37,30 @@ export class Sky implements SceneModule {
   /** Cubemap da nebulosa (fonte do céu para os raios da lente que saem da tela). */
   readonly nebula: THREE.CubeTexture | null;
   private readonly scene: THREE.Scene;
+  private readonly renderer: THREE.WebGLRenderer;
   private readonly cubeRT: THREE.WebGLCubeRenderTarget;
   private readonly material: THREE.ShaderMaterial;
   private readonly layers: Array<{ points: THREE.Points; max: number; share: number }> = [];
   private readonly reducedMotion: boolean;
   private nebulaOn: boolean;
+  private disposed = false;
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, reducedMotion: boolean, pixelRatio: number) {
     this.scene = scene;
+    this.renderer = renderer;
     this.reducedMotion = reducedMotion;
 
-    // Grava a nebulosa uma vez (cena temporária só com a esfera).
+    // Grava a nebulosa procedural já (o céu nunca fica vazio); a panorâmica substitui ao chegar.
     this.cubeRT = new THREE.WebGLCubeRenderTarget(CUBE_SIZE, {
-      type: THREE.HalfFloatType,
+      type: THREE.UnsignedByteType,
+      colorSpace: THREE.SRGBColorSpace,
       generateMipmaps: false,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     });
-    const bakeScene = new THREE.Scene();
-    const bakeMat = new THREE.ShaderMaterial({ vertexShader: nebulaVert, fragmentShader: nebulaFrag, side: THREE.BackSide, depthWrite: false });
-    const bakeMesh = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), bakeMat);
-    bakeScene.add(bakeMesh);
-    const cubeCam = new THREE.CubeCamera(0.1, 50, this.cubeRT);
-    cubeCam.update(renderer, bakeScene);
-    bakeMesh.geometry.dispose();
-    bakeMat.dispose();
+    this.bake(new THREE.ShaderMaterial({ vertexShader: nebulaVert, fragmentShader: nebulaFrag, side: THREE.BackSide, depthWrite: false }));
     this.nebula = this.cubeRT.texture as unknown as THREE.CubeTexture;
+    this.loadPanorama();
 
     // Estrelas: gera o máximo (qualidade alta) uma vez; a qualidade só muda o drawRange.
     const total = QUALITY_PRESETS.alta.starCount;
@@ -115,6 +119,45 @@ export class Sky implements SceneModule {
     this.setQuality(QUALITY_PRESETS.alta);
   }
 
+  /** Desenha a esfera com `mat` (por dentro) nas 6 faces do cubemap e libera o material. */
+  private bake(mat: THREE.ShaderMaterial): void {
+    const bakeScene = new THREE.Scene();
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), mat);
+    bakeScene.add(mesh);
+    new THREE.CubeCamera(0.1, 50, this.cubeRT).update(this.renderer, bakeScene);
+    mesh.geometry.dispose();
+    mat.dispose();
+  }
+
+  private loadPanorama(): void {
+    new THREE.TextureLoader().load(
+      PANO_URL,
+      (tex) => {
+        if (!this.disposed) {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = false;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.wrapS = THREE.RepeatWrapping;
+          this.bake(
+            new THREE.ShaderMaterial({
+              uniforms: { tPano: { value: tex }, uGain: { value: PANO_GAIN } },
+              vertexShader: nebulaVert,
+              fragmentShader: panoFrag,
+              side: THREE.BackSide,
+              depthWrite: false,
+            }),
+          );
+        }
+        tex.dispose();
+      },
+      undefined,
+      () => {
+        // sem a imagem, fica a nebulosa procedural
+      },
+    );
+  }
+
   setPixelRatio(pr: number): void {
     (this.material.uniforms.uPx as THREE.IUniform).value = pr;
   }
@@ -135,6 +178,7 @@ export class Sky implements SceneModule {
   }
 
   dispose(): void {
+    this.disposed = true;
     for (const L of this.layers) {
       this.scene.remove(L.points);
       L.points.geometry.dispose();

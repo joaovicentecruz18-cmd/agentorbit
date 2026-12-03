@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { fnv1a32 } from '../src/core/seed.ts';
 import { planetParams } from '../src/web/scene/layout.ts';
@@ -126,9 +126,21 @@ describe('shaders em sincronia com o cinturão', () => {
 
   it('nenhuma palavra reservada do GLSL usada como nome de variável', () => {
     const reserved = ['active', 'input', 'output', 'filter', 'sample', 'common', 'partition', 'noinline', 'public', 'static', 'extern', 'external', 'interface', 'long', 'short', 'half', 'fixed', 'unsigned', 'superp', 'namespace', 'using', 'cast', 'sizeof', 'union', 'enum', 'typedef', 'template', 'this', 'packed', 'goto', 'inline', 'class', 'asm', 'volatile'];
-    for (const f of ['planet.frag.glsl', 'noise.glsl', 'ringprofile.glsl', 'ring.frag.glsl', 'moon.frag.glsl', 'atmosphere.frag.glsl', 'blackhole.lens.frag.glsl']) {
+    for (const f of ['planet.frag.glsl', 'noise.glsl', 'ringprofile.glsl', 'ring.frag.glsl', 'moon.frag.glsl', 'atmosphere.frag.glsl', 'blackhole.lens.frag.glsl', 'sky.pano.frag.glsl']) {
       const src = read(`shaders/${f}`);
       for (const w of reserved) expect(src, `${f}: ${w}`).not.toMatch(new RegExp(`\\b(bool|float|int|vec[234]|mat[234])\\s+${w}\\b`));
     }
+  });
+});
+
+describe('céu do Blender', () => {
+  it('a panorâmica existe e o shader lê com a convenção medida (atan(x, -z))', () => {
+    const url = new URL('../src/web/public/ceu.webp', import.meta.url);
+    expect(existsSync(url)).toBe(true);
+    expect(statSync(url).size).toBeGreaterThan(50_000);
+    const pano = readFileSync(new URL('../src/web/scene/shaders/sky.pano.frag.glsl', import.meta.url), 'utf8');
+    expect(pano).toContain('atan(d.x, -d.z)');
+    const script = readFileSync(new URL('../scripts/blender/ceu.py', import.meta.url), 'utf8');
+    expect(script).toContain('atan(d.x, -d.z)');
   });
 });
