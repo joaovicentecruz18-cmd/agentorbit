@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "vite-sim",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set AGENTORBIT_PORT=4791&& npx vite"],
+      "port": 5173
+    }
+  ]
+}

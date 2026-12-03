@@ -4,7 +4,8 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
-const SERVER = 'http://127.0.0.1:4747';
+// AGENTORBIT_PORT permite apontar o Vite para um servidor de simulação em outra porta.
+const SERVER = `http://127.0.0.1:${process.env.AGENTORBIT_PORT ?? '4747'}`;
 
 export default defineConfig({
   root: resolve(import.meta.dirname, 'src/web'),

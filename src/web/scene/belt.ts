@@ -5,12 +5,10 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { CatalogEntry } from '../../shared/protocol.ts';
-import { beltBody, beltPosition, beltRotation, planetParams, type BeltBody, type PlanetKind } from './layout.ts';
-import type { SharedUniforms, SphereSet } from './planet.ts';
-import planetFrag from './shaders/planet.frag.glsl?raw';
+import { beltBody, beltPosition, beltRotation, planetParams, type BeltBody } from './layout.ts';
+import { PLANET_FRAG, type SharedUniforms, type SphereSet } from './planet.ts';
+import { VARIANT_ID } from './planet-look.ts';
 import beltVert from './shaders/belt.vert.glsl?raw';
-
-const KIND_ID: Record<PlanetKind, number> = { rochoso: 0, gasoso: 1, gelado: 2, vulcanico: 3 };
 
 /** "Nunca usado": mais fraco que ocioso (brilho 0.45, alfa 0.55). */
 const BELT_BRIGHT = 0.75;
@@ -26,11 +24,32 @@ const LABEL_H_PX = 15;
 const LABEL_GAP_PX = 3;
 
 /** O planet.frag lê estes uniforms por planeta; aqui vêm por instância, via varying de mesmo nome. */
-const PER_BODY = ['uniform vec3 uC0;', 'uniform vec3 uC1;', 'uniform vec3 uC2;', 'uniform float uKind;', 'uniform float uSeed;'];
+const PER_BODY = [
+  'uniform vec3 uC0;',
+  'uniform vec3 uC1;',
+  'uniform vec3 uC2;',
+  'uniform vec3 uC3;',
+  'uniform vec2 uVS;',
+  'uniform vec4 uP;',
+  'uniform vec4 uQ;',
+  'uniform vec4 uAtmo;',
+];
 const beltFrag = PER_BODY.reduce((src, decl) => {
   if (!src.includes(decl)) throw new Error(`planet.frag mudou: "${decl}" não encontrado`);
   return src.replace(decl, decl.replace('uniform', 'varying'));
-}, planetFrag);
+}, PLANET_FRAG);
+
+/** Atributos por instância: [nome, componentes]. */
+const ATTRS: ReadonlyArray<readonly [string, number]> = [
+  ['aC0', 3],
+  ['aC1', 3],
+  ['aC2', 3],
+  ['aC3', 3],
+  ['aVS', 2],
+  ['aP', 4],
+  ['aQ', 4],
+  ['aAtmo', 4],
+];
 
 type Body = {
   entry: CatalogEntry;
@@ -86,6 +105,9 @@ export class BeltView {
         uBright: { value: BELT_BRIGHT },
         uAlpha: { value: BELT_ALPHA },
         uError: { value: 0 },
+        uRingOn: { value: 0 },
+        uRingNormal: { value: new THREE.Vector3(0, 1, 0) },
+        uRing: { value: new THREE.Vector4(1.35, 2, 0, 0) },
         uTime: shared.uTime,
         uPulse: shared.uPulse,
         uOctaves: shared.uOctaves,
@@ -284,11 +306,7 @@ export class BeltView {
     while (cap < n) cap *= 2;
     this.capacity = cap;
     const geo = this.spheres.moon.clone();
-    geo.setAttribute('aC0', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
-    geo.setAttribute('aC1', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
-    geo.setAttribute('aC2', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
-    geo.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
-    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
+    for (const [name, size] of ATTRS) geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(cap * size), size));
     this.geometry = geo as THREE.SphereGeometry;
     const mesh = new THREE.InstancedMesh(geo, this.material, cap);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -303,21 +321,31 @@ export class BeltView {
   private fillAttributes(): void {
     const geo = this.geometry;
     if (!geo) return;
-    const a0 = geo.getAttribute('aC0') as THREE.InstancedBufferAttribute;
-    const a1 = geo.getAttribute('aC1') as THREE.InstancedBufferAttribute;
-    const a2 = geo.getAttribute('aC2') as THREE.InstancedBufferAttribute;
-    const kind = geo.getAttribute('aKind') as THREE.InstancedBufferAttribute;
-    const seed = geo.getAttribute('aSeed') as THREE.InstancedBufferAttribute;
+    const at = (name: string): THREE.InstancedBufferAttribute => geo.getAttribute(name) as THREE.InstancedBufferAttribute;
+    const [c0, c1, c2, c3, vs, ap, aq, atmo] = ATTRS.map(([name]) => at(name)) as [
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+      THREE.InstancedBufferAttribute,
+    ];
     this.bodies.forEach((b, i) => {
-      // mesma seed → mesmo tipo e paleta que o planeta terá na órbita
+      // mesma seed → mesma variante e paleta que o planeta terá na órbita
       const p = planetParams({ seed: b.entry.seed, orbitSlot: 0, model: b.entry.model });
-      a0.setXYZ(i, ...this.rgb(p.palette[0]));
-      a1.setXYZ(i, ...this.rgb(p.palette[1]));
-      a2.setXYZ(i, ...this.rgb(p.palette[2]));
-      kind.setX(i, KIND_ID[p.kind]);
-      seed.setX(i, p.noiseSeed);
+      c0.setXYZ(i, ...this.rgb(p.palette[0]));
+      c1.setXYZ(i, ...this.rgb(p.palette[1]));
+      c2.setXYZ(i, ...this.rgb(p.palette[2]));
+      c3.setXYZ(i, ...this.rgb(p.palette[3]));
+      vs.setXY(i, VARIANT_ID[p.variant], p.noiseSeed);
+      ap.setXYZW(i, ...p.surface);
+      aq.setXYZW(i, ...p.surface2);
+      const [r, g, bl] = this.rgb(p.atmosphere);
+      atmo.setXYZW(i, r, g, bl, p.atmosphereHeight > 0 ? p.atmosphereStrength : 0);
     });
-    for (const a of [a0, a1, a2, kind, seed]) a.needsUpdate = true;
+    for (const a of [c0, c1, c2, c3, vs, ap, aq, atmo]) a.needsUpdate = true;
   }
 
   private rgb(hex: number): [number, number, number] {

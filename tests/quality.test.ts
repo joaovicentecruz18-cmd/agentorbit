@@ -23,6 +23,9 @@ describe('presets de qualidade', () => {
       expect(lo!.noiseOctaves).toBeLessThan(hi!.noiseOctaves);
     }
     expect(baixa!.bloom).toBe(false);
+    // o halo do disco soma trabalho em cada passo da lente: fica de fora na baixa
+    expect(baixa!.diskHaze).toBe(false);
+    expect(alta!.diskHaze).toBe(true);
   });
 });
 

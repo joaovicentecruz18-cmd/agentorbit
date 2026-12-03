@@ -3,6 +3,7 @@
 // Puro (sem three.js, sem DOM): testado em tests/layout.test.ts.
 import { fnv1a32, mulberry32 } from '../../core/seed.ts';
 import type { AgentView, TaskView } from '../../shared/protocol.ts';
+import { PLANET_KINDS, pickVariant, planetLook, RING_CHANCE, type PlanetKind, type PlanetLook, type PlanetVariant } from './planet-look.ts';
 
 /** Unidades da cena: raio de Schwarzschild = 1. Buraco negro na origem, disco no plano XZ. */
 export const BLACK_HOLE = { rs: 1, photonSphere: 1.5, diskInner: 3, diskOuter: 9 } as const;
@@ -18,8 +19,7 @@ export const RING_OUTER_FACTOR = 2.2;
 /** Inclinação máxima das órbitas (rad). */
 export const MAX_INCLINATION = (10 * Math.PI) / 180;
 
-export type PlanetKind = 'rochoso' | 'gasoso' | 'gelado' | 'vulcanico';
-export const PLANET_KINDS: readonly PlanetKind[] = ['rochoso', 'gasoso', 'gelado', 'vulcanico'];
+export { PLANET_KINDS, PLANET_VARIANTS, type PlanetKind, type PlanetVariant } from './planet-look.ts';
 
 /** Tamanho pelo modelo: Haiku pequeno, Sonnet médio, Opus grande; desconhecido = médio. */
 export const PLANET_SIZE = { haiku: 0.5, sonnet: 0.75, opus: 1.0, desconhecido: 0.75 } as const;
@@ -29,49 +29,29 @@ export function planetRadius(model: AgentView['model']): number {
   return model === 'haiku' || model === 'sonnet' || model === 'opus' ? PLANET_SIZE[model] : PLANET_SIZE.desconhecido;
 }
 
-/** Paletas por tipo: [base, secundária, destaque] em hex. */
-const PALETTES: Record<PlanetKind, ReadonlyArray<readonly [number, number, number]>> = {
-  rochoso: [
-    [0x8a6f5a, 0x5b4636, 0xc9a27e],
-    [0x7d7f86, 0x4b4d55, 0xb7a58c],
-    [0x9c5b3c, 0x5e2f1d, 0xd8946a],
-  ],
-  gasoso: [
-    [0xd9b38c, 0xa8744f, 0xf2dfc2],
-    [0x8fa7c9, 0x4f6a96, 0xd6e2f2],
-    [0xc9a46a, 0x8c5f32, 0xeedcb0],
-  ],
-  gelado: [
-    [0xbfe3f0, 0x7fb0c9, 0xf4fbff],
-    [0xa9c8e8, 0x5d7fb0, 0xe6f0fb],
-    [0xcfe8e0, 0x86b7a8, 0xf6fffb],
-  ],
-  vulcanico: [
-    [0x3a2a26, 0x1c1311, 0xff6a1f],
-    [0x2f2b2e, 0x151214, 0xff9a2e],
-    [0x40261c, 0x1f120d, 0xff4d1a],
-  ],
-};
-
-const ATMOSPHERE: Record<PlanetKind, number> = {
-  rochoso: 0xd9b48f,
-  gasoso: 0xf1d7b0,
-  gelado: 0x9fd8ff,
-  vulcanico: 0xff7a3a,
-};
-
 export type PlanetParams = {
   kind: PlanetKind;
-  palette: readonly [number, number, number];
+  variant: PlanetVariant;
+  /** Quatro cores sRGB; o papel de cada uma depende da variante (planet.frag.glsl). */
+  palette: PlanetLook['palette'];
+  /** Parâmetros da superfície por variante (uP e uQ no shader). */
+  surface: PlanetLook['surface'];
+  surface2: PlanetLook['surface2'];
   atmosphere: number;
   /** 0..1 */
   atmosphereStrength: number;
+  /** Espessura da atmosfera (fração do raio); 0 = sem atmosfera. */
+  atmosphereHeight: number;
+  sunset: number;
   hasRings: boolean;
   ringInner: number;
   ringOuter: number;
   /** Inclinação dos anéis em relação ao equador (rad). */
   ringTilt: number;
   ringColor: number;
+  ringColor2: number;
+  ringStyle: 0 | 1;
+  ringSeed: number;
   radius: number;
   orbitRadius: number;
   /** Inclinação da órbita (rad), |i| ≤ MAX_INCLINATION. */
@@ -108,25 +88,37 @@ export function planetExtent(planetR: number): number {
   return Math.max(planetR * RING_OUTER_FACTOR, moonOrbitRadius(MAX_MOONS - 1, planetR) + MOON_SIZE);
 }
 
+/**
+ * A ordem dos sorteios de `rng` é a mesma de antes das variantes (tipo, estilo, anéis, …), para os
+ * planetas que já existiam manterem órbita, fase e rotação. A aparência sai de outra sequência
+ * (`planetLook`), derivada da mesma seed.
+ */
 export function planetParams(agent: Pick<AgentView, 'seed' | 'orbitSlot' | 'model'>): PlanetParams {
   const rng = mulberry32(agent.seed);
-  const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length) % list.length] as T;
-  const kind = pick(PLANET_KINDS);
-  const palette = pick(PALETTES[kind]);
+  const kind = PLANET_KINDS[Math.floor(rng() * PLANET_KINDS.length) % PLANET_KINDS.length] as PlanetKind;
+  const variant = pickVariant(kind, rng());
+  const look = planetLook(variant, (agent.seed ^ 0x5bd1e995) >>> 0);
   const radius = planetRadius(agent.model);
-  const ringChance = kind === 'gasoso' ? 0.6 : kind === 'gelado' ? 0.35 : 0.15;
-  const hasRings = rng() < ringChance;
+  const hasRings = rng() < RING_CHANCE[variant];
   const r = orbitRadius(agent.orbitSlot);
   return {
     kind,
-    palette,
-    atmosphere: ATMOSPHERE[kind],
-    atmosphereStrength: kind === 'gasoso' ? 0.9 : kind === 'rochoso' ? 0.45 : 0.65,
+    variant,
+    palette: look.palette,
+    surface: look.surface,
+    surface2: look.surface2,
+    atmosphere: look.atmosphere,
+    atmosphereStrength: look.atmosphereStrength,
+    atmosphereHeight: look.atmosphereHeight,
+    sunset: look.sunset,
     hasRings,
     ringInner: radius * 1.35,
     ringOuter: radius * (1.8 + rng() * (RING_OUTER_FACTOR - 1.8)),
     ringTilt: (rng() - 0.5) * 0.5,
-    ringColor: palette[2],
+    ringColor: look.ringColor,
+    ringColor2: look.ringColor2,
+    ringStyle: look.ringStyle,
+    ringSeed: look.ringSeed,
     radius,
     orbitRadius: r,
     inclination: (rng() * 2 - 1) * MAX_INCLINATION,

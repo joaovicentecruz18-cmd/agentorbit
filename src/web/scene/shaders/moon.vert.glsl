@@ -1,9 +1,9 @@
-varying vec3 vNormalW;
 varying vec3 vWorldPos;
+varying vec4 vCR;
 
 void main() {
-  vNormalW = normalize(mat3(modelMatrix) * normal);
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorldPos = wp.xyz;
+  vCR = vec4(modelMatrix[3].xyz, length(modelMatrix[0].xyz));
   gl_Position = projectionMatrix * viewMatrix * wp;
 }

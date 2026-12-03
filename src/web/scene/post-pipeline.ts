@@ -11,6 +11,9 @@ import streakAddFrag from './shaders/post.streak-add.frag.glsl?raw';
 import streakFrag from './shaders/post.streak.frag.glsl?raw';
 import compositeFrag from './shaders/post.composite.frag.glsl?raw';
 
+/** Limiar do bloom na visão geral (HDR linear); sobe de perto do buraco negro. */
+const BLOOM_THRESHOLD = 1.3;
+
 export class PostPipeline {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly bh: BlackHole;
@@ -39,6 +42,7 @@ export class PostPipeline {
   private lensScale = 1;
   private samples = 4;
   private bloomOn = true;
+  private bloomBase = 0.6;
 
   constructor(renderer: THREE.WebGLRenderer, bh: BlackHole, sky: THREE.Texture | null) {
     this.renderer = renderer;
@@ -95,7 +99,7 @@ export class PostPipeline {
     this.quad.frustumCulled = false;
     this.fsScene.add(this.quad);
 
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 1, 0.45, 1.3);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 1, 0.45, BLOOM_THRESHOLD);
     this.output = new OutputPass();
     this.output.renderToScreen = true;
     this.bh.setSources(this.sceneRT.texture, this.sceneRT.depthTexture as THREE.Texture, sky);
@@ -134,6 +138,7 @@ export class PostPipeline {
   setQuality(q: QualitySettings): void {
     this.lensScale = q.lensScale;
     this.bloomOn = q.bloom;
+    this.bloomBase = q.bloomStrength;
     this.bloom.strength = q.bloomStrength;
     this.streak = q.streak;
     const samples = q.level === 'baixa' ? 0 : 4;
@@ -180,16 +185,28 @@ export class PostPipeline {
     r.setRenderTarget(this.compRT);
     r.render(dustScene, camera);
     r.autoClear = prevAuto;
-    if (this.bloomOn) this.bloom.render(r, this.compRT, this.compRT, dt, false);
+    if (this.bloomOn) {
+      // De perto o disco ocupa a tela e o bloom lavava tudo, até a sombra. Com o tamanho aparente do
+      // disco, a força cai e o limiar sobe (só o mais quente brilha); a visão geral não muda.
+      const ruv = this.diskRadiusUv(camera);
+      const near = Math.min(1, Math.max(0, (ruv - 0.15) / 0.45));
+      this.bloom.strength = this.bloomBase * Math.min(1, Math.max(0.35, (0.085 / ruv) ** 0.35));
+      this.bloom.threshold = BLOOM_THRESHOLD + 1.8 * near;
+      this.bloom.render(r, this.compRT, this.compRT, dt, false);
+    }
     // O rastro entra depois do bloom (aditivo, sobre o quadro HDR), antes do tone mapping.
     if (streakOn) this.addStreak();
     this.output.render(r, this.compRT, this.compRT, dt, false);
   }
 
+  /** Raio aparente do disco (8 unidades) em fração da altura da tela. */
+  private diskRadiusUv(camera: THREE.PerspectiveCamera): number {
+    return Math.max(0.01, (8 * camera.projectionMatrix.elements[5]! * 0.5) / Math.max(camera.position.length(), 1));
+  }
+
   /** Rastro horizontal quente, só das partes mais brilhantes junto do buraco negro (alta e média). */
   private renderStreak(camera: THREE.PerspectiveCamera): boolean {
     const r = this.renderer;
-    const dist = camera.position.length();
     this.bhNdc.set(0, 0, 0).project(camera);
     // fora de vista (ou atrás da câmera): sem rastro
     if (this.bhNdc.z > 1 || Math.abs(this.bhNdc.x) > 1.6 || Math.abs(this.bhNdc.y) > 1.6) return false;
@@ -203,7 +220,7 @@ export class PostPipeline {
     u.uMode!.value = 0;
     u.uThreshold!.value = 0.9;
     (u.uCenter!.value as THREE.Vector2).set(this.bhNdc.x * 0.5 + 0.5, this.bhNdc.y * 0.5 + 0.5);
-    const radius = Math.max(0.01, (8 * camera.projectionMatrix.elements[5]! * 0.5) / Math.max(dist, 1));
+    const radius = this.diskRadiusUv(camera);
     u.uRadius!.value = radius;
     // de perto (o disco ocupa muito da tela) a força cai: na visão geral radius ~0.07 (fator 1)
     this.streakK = Math.min(1, Math.max(0.1, 0.085 / radius) ** 1.5);

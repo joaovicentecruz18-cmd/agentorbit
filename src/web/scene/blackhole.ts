@@ -6,6 +6,7 @@ import type { BlackHoleControl, FrameInfo, SceneModule } from './types.ts';
 import { DUST_GLSL, dustUniforms } from './dust.ts';
 import fullscreenVert from './shaders/post.fullscreen.vert.glsl?raw';
 import lensFrag from './shaders/blackhole.lens.frag.glsl?raw';
+import noiseGlsl from './shaders/noise.glsl?raw';
 
 const MAX_PULSES = 4;
 const MAX_IMPACTS = 8;
@@ -65,12 +66,13 @@ export class BlackHole implements BlackHoleControl, SceneModule {
       uImpA: { value: this.impAU },
       uImpC: { value: this.impCU },
       uPhotonRing: { value: 1 },
+      uHaze: { value: 1 },
       ...dustUniforms,
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.u,
       vertexShader: fullscreenVert,
-      fragmentShader: DUST_GLSL + lensFrag,
+      fragmentShader: [DUST_GLSL, noiseGlsl, lensFrag].join('\n'),
       depthTest: false,
       depthWrite: false,
       blending: THREE.NoBlending,
@@ -199,6 +201,7 @@ export class BlackHole implements BlackHoleControl, SceneModule {
     this.u.uStepScale!.value = 120 / q.lensSteps;
     this.u.uOctaves!.value = q.noiseOctaves;
     this.u.uPhotonRing!.value = q.photonRing ? 1 : 0;
+    this.u.uHaze!.value = q.diskHaze ? 1 : 0;
     dustUniforms.uDustQ.value = q.dustDetail;
   }
 

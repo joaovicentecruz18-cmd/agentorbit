@@ -4,15 +4,22 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { AgentStatus } from '../../core/state-machine.ts';
 import type { AgentView } from '../../shared/protocol.ts';
-import { MAX_MOONS, orbitPosition, planetParams, type PlanetKind, type PlanetParams } from './layout.ts';
+import { MAX_MOONS, orbitPosition, planetParams, type PlanetParams } from './layout.ts';
+import { VARIANT_ID } from './planet-look.ts';
 import type { MoonView } from './moon.ts';
 import type { QualityLevel } from './quality.ts';
 import atmosphereFrag from './shaders/atmosphere.frag.glsl?raw';
 import atmosphereVert from './shaders/atmosphere.vert.glsl?raw';
-import planetFrag from './shaders/planet.frag.glsl?raw';
+import noiseGlsl from './shaders/noise.glsl?raw';
+import planetFragBody from './shaders/planet.frag.glsl?raw';
 import planetVert from './shaders/planet.vert.glsl?raw';
-import ringFrag from './shaders/ring.frag.glsl?raw';
+import ringFragBody from './shaders/ring.frag.glsl?raw';
+import ringProfileGlsl from './shaders/ringprofile.glsl?raw';
 import ringVert from './shaders/ring.vert.glsl?raw';
+
+/** Fragment shader completo do planeta (ruído + perfil do anel + superfície); o cinturão reaproveita. */
+export const PLANET_FRAG = [noiseGlsl, ringProfileGlsl, planetFragBody].join('\n');
+const RING_FRAG = [noiseGlsl, ringProfileGlsl, ringFragBody].join('\n');
 
 const TAU = Math.PI * 2;
 
@@ -56,7 +63,20 @@ export class SphereSet {
   }
 }
 
-const KIND_ID: Record<PlanetKind, number> = { rochoso: 0, gasoso: 1, gelado: 2, vulcanico: 3 };
+/** Uniforms "por corpo" do planet.frag (no cinturão viram atributos por instância). */
+export function bodyUniforms(p: PlanetParams): Record<string, THREE.IUniform> {
+  const atmo = new THREE.Color(p.atmosphere);
+  return {
+    uC0: { value: new THREE.Color(p.palette[0]) },
+    uC1: { value: new THREE.Color(p.palette[1]) },
+    uC2: { value: new THREE.Color(p.palette[2]) },
+    uC3: { value: new THREE.Color(p.palette[3]) },
+    uVS: { value: new THREE.Vector2(VARIANT_ID[p.variant], p.noiseSeed) },
+    uP: { value: new THREE.Vector4(...p.surface) },
+    uQ: { value: new THREE.Vector4(...p.surface2) },
+    uAtmo: { value: new THREE.Vector4(atmo.r, atmo.g, atmo.b, p.atmosphereHeight > 0 ? p.atmosphereStrength : 0) },
+  };
+}
 
 type Target = { bright: number; alpha: number; speed: number; error: number };
 const TARGETS: Record<AgentStatus, Target> = {
@@ -124,26 +144,24 @@ export class PlanetView {
     this.theta = p.phase;
     this.appear = instant ? 1 : 0;
 
-    const c0 = new THREE.Color(p.palette[0]);
-    const c1 = new THREE.Color(p.palette[1]);
-    const c2 = new THREE.Color(p.palette[2]);
-
+    const ringOn = p.hasRings ? 1 : 0;
     this.bodyMat = new THREE.ShaderMaterial({
       vertexShader: planetVert,
-      fragmentShader: planetFrag,
+      fragmentShader: PLANET_FRAG,
       transparent: true,
       uniforms: {
-        uC0: { value: c0 },
-        uC1: { value: c1 },
-        uC2: { value: c2 },
-        uKind: { value: KIND_ID[p.kind] },
-        uSeed: { value: p.noiseSeed },
+        ...bodyUniforms(p),
         uBright: { value: this.bright },
         uAlpha: { value: this.alpha },
         uError: { value: 0 },
+        uRingOn: { value: ringOn },
+        uRingNormal: { value: new THREE.Vector3(0, 1, 0) },
+        uRing: { value: new THREE.Vector4(p.ringInner / p.radius, p.ringOuter / p.radius, p.ringSeed, p.ringStyle) },
         ...shared,
       },
     });
+    // Casca da atmosfera (espalhamento). Planetas sem ar não têm casca.
+    const atmoH = p.atmosphereHeight;
     this.atmoMat = new THREE.ShaderMaterial({
       vertexShader: atmosphereVert,
       fragmentShader: atmosphereFrag,
@@ -152,9 +170,14 @@ export class PlanetView {
       blending: THREE.AdditiveBlending,
       uniforms: {
         uColor: { value: new THREE.Color(p.atmosphere) },
+        uSunset: { value: new THREE.Color(p.sunset) },
         uStrength: { value: p.atmosphereStrength },
+        uPlanetFrac: { value: 1 / (1 + Math.max(atmoH, 0.001)) },
         uAlpha: { value: this.alpha },
         uBright: { value: this.bright },
+        uLightColor: shared.uLightColor,
+        uLightIntensity: shared.uLightIntensity,
+        uOctaves: shared.uOctaves,
       },
     });
     this.materials.push(this.bodyMat, this.atmoMat);
@@ -167,23 +190,27 @@ export class PlanetView {
     this.body = new THREE.Mesh(spheres.planet, this.bodyMat);
     this.body.scale.setScalar(p.radius);
     this.atmosphere = new THREE.Mesh(spheres.planet, this.atmoMat);
-    this.atmosphere.scale.setScalar(p.radius * 1.09);
+    this.atmosphere.scale.setScalar(p.radius * (1 + Math.max(atmoH, 0.001)));
     this.atmosphere.renderOrder = 2;
+    this.atmosphere.visible = atmoH > 0;
     tilt.add(this.body, this.atmosphere);
 
     if (p.hasRings) {
       this.ringGeometry = new THREE.RingGeometry(p.ringInner, p.ringOuter, 96, 1);
       this.ringMat = new THREE.ShaderMaterial({
         vertexShader: ringVert,
-        fragmentShader: ringFrag,
+        fragmentShader: RING_FRAG,
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
         uniforms: {
-          uColor: { value: new THREE.Color(p.ringColor) },
+          uRingC0: { value: new THREE.Color(p.ringColor) },
+          uRingC1: { value: new THREE.Color(p.ringColor2) },
           uInner: { value: p.ringInner },
           uOuter: { value: p.ringOuter },
-          uSeed: { value: p.noiseSeed },
+          uSeed: { value: p.ringSeed },
+          uStyle: { value: p.ringStyle },
+          uPlanetR: { value: p.radius },
           uAlpha: { value: this.alpha },
           uBright: { value: this.bright },
           uLightColor: shared.uLightColor,
@@ -195,6 +222,9 @@ export class PlanetView {
       ring.rotation.set(Math.PI / 2, 0, p.ringTilt);
       ring.renderOrder = 1;
       tilt.add(ring);
+      // Normal do plano do anel no mundo: o root nunca gira (só move e escala), então é fixa.
+      const q = tilt.quaternion.clone().multiply(ring.quaternion);
+      (this.bodyMat.uniforms.uRingNormal as { value: THREE.Vector3 }).value.set(0, 0, 1).applyQuaternion(q).normalize();
     }
 
     // Linha de órbita seguindo orbitPosition.
@@ -209,7 +239,7 @@ export class PlanetView {
     lineGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
     this.lineMat = new THREE.LineBasicMaterial({
       // tom dourado discreto, bem fino (1 px) e fraco
-      color: c2.clone().lerp(new THREE.Color(1, 1, 1), 0.3).lerp(new THREE.Color(0xe6b566), 0.55),
+      color: new THREE.Color(p.palette[0]).lerp(new THREE.Color(1, 1, 1), 0.3).lerp(new THREE.Color(0xe6b566), 0.55),
       transparent: true,
       opacity: 0.06,
       depthWrite: false,

@@ -6,8 +6,11 @@ import { fnv1a32, mulberry32 } from '../../core/seed.ts';
 import type { TaskView } from '../../shared/protocol.ts';
 import { MOON_SIZE, moonOrbit, orbitPosition, type MoonOrbit } from './layout.ts';
 import type { SharedUniforms, SphereSet } from './planet.ts';
-import moonFrag from './shaders/moon.frag.glsl?raw';
+import moonFragBody from './shaders/moon.frag.glsl?raw';
 import moonVert from './shaders/moon.vert.glsl?raw';
+import noiseGlsl from './shaders/noise.glsl?raw';
+
+const moonFrag = [noiseGlsl, moonFragBody].join('\n');
 
 /** Distâncias da câmera (unidades) em que o rótulo da lua está todo visível e some. */
 const LABEL_NEAR = 30;
@@ -84,6 +87,8 @@ export class MoonView {
         uTint: { value: this.tint },
         uTintAmt: { value: 0 },
         uAlpha: { value: 1 },
+        uSeed: { value: (seed % 1000) + 0.5 },
+        uOctaves: shared.uOctaves,
         uLightColor: shared.uLightColor,
         uLightIntensity: shared.uLightIntensity,
       },
