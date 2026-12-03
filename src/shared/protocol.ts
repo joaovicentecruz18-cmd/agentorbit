@@ -2,7 +2,7 @@
 // importado pelo servidor e pela interface web.
 import type { TaskStatus } from '../core/state-machine.ts';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const DEFAULT_PORT = 4747;
 
 /** Planeta = tipo de subagente. */
@@ -23,6 +23,21 @@ export type AgentView = {
   running: number;
   /** Último evento de qualquer tarefa deste tipo (para "ocioso"). */
   lastEventAt: number;
+};
+
+/**
+ * Agente instalado em ~/.claude/agents (só o nome e o modelo do frontmatter, nunca a descrição).
+ * Os que ainda não rodaram ficam no cinturão externo da cena; ao rodar pela primeira vez viram
+ * planeta (AgentView) com órbita própria. No modo simulação a lista é sempre vazia.
+ */
+export type CatalogEntry = {
+  name: string;
+  /** Família do modelo do frontmatter; null = ausente, inherit ou desconhecido. */
+  model: AgentView['model'];
+  /** Mesmo hash do planeta (fnv1a32 do nome): mesmo visual no cinturão e na órbita. */
+  seed: number;
+  /** Ordem em que o agente apareceu instalado; define o lugar no cinturão e nunca muda. */
+  beltSlot: number;
 };
 
 /** Lua = uma execução de subagente. */
@@ -85,6 +100,8 @@ export type Snapshot = {
   simulate: boolean;
   config: ClientConfig;
   agents: AgentView[];
+  /** Agentes instalados agora em ~/.claude/agents (usados ou não), por beltSlot. */
+  catalog: CatalogEntry[];
   /** Tarefas em execução + últimas concluídas (histórico). */
   tasks: TaskView[];
   sessions: SessionView[];
@@ -102,6 +119,8 @@ export type ServerMessage =
   /** Mudanças sem evento novo (ex.: tarefa abandonada marcada como interrompida). */
   | { type: 'update'; agents: AgentView[]; tasks: TaskView[] }
   | { type: 'stats'; serverTime: number; eventsPerMin: number }
+  /** A pasta ~/.claude/agents mudou (agente criado, removido ou com outro modelo): lista inteira. */
+  | { type: 'catalog'; catalog: CatalogEntry[] }
   /** Ajustes mudaram (POST /api/config de qualquer aba). */
   | { type: 'config'; config: ClientConfig; persisted: boolean };
 

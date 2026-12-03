@@ -27,6 +27,8 @@ export type BenchResult = {
   dpr: number;
   planets: number;
   moons: number;
+  /** Corpos no cinturão externo (instalados que nunca rodaram). */
+  belt: number;
   minPlanets: number;
   minMoons: number;
   drawCalls: number;
@@ -95,6 +97,7 @@ export function startBench(world: World, store: Store, params: URLSearchParams):
       dpr: window.devicePixelRatio,
       planets: c.planets,
       moons: c.moons,
+      belt: store.beltAgents().length,
       minPlanets: Number.isFinite(minPlanets) ? minPlanets : 0,
       minMoons: Number.isFinite(minMoons) ? minMoons : 0,
       drawCalls,

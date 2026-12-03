@@ -124,6 +124,52 @@
   flex-direction: column;
   gap: 4px;
 }
+.belt-section {
+  margin-top: 12px;
+}
+.belt-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 4px;
+  margin-bottom: 4px;
+  background: none;
+  border: 0;
+  color: var(--muted2);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.belt-toggle:hover {
+  color: inherit;
+}
+.belt-toggle .chev {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+.belt-toggle[aria-expanded='false'] .chev {
+  transform: rotate(-90deg);
+}
+.belt-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.belt-row .row-title {
+  font-weight: 500;
+}
+.hud-tooltip .tt-note {
+  margin-top: 4px;
+  color: var(--muted2);
+  font-size: 12px;
+  max-width: 240px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .belt-toggle .chev {
+    transition: none;
+  }
+}
 .hud-empty {
   margin: 8px 4px;
   color: var(--muted2);

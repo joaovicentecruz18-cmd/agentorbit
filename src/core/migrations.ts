@@ -86,4 +86,14 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX events_session ON events(session_id, ts);
   CREATE INDEX events_task ON events(task_id, ts);
   `,
+  // v2 — catálogo dos agentes instalados (só nome e família do modelo)
+  `
+  CREATE TABLE catalog (
+    name       TEXT PRIMARY KEY,
+    model      TEXT,
+    belt_slot  INTEGER NOT NULL UNIQUE,
+    first_seen INTEGER NOT NULL,
+    present    INTEGER NOT NULL DEFAULT 1
+  );
+  `,
 ];

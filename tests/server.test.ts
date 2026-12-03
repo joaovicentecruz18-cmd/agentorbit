@@ -42,6 +42,7 @@ async function start(over: Partial<Parameters<typeof createServer>[0]> = {}, con
     simulate: false,
     config: { ...DEFAULT_CONFIG, ...config },
     staticDir: join(home, 'sem-dist'),
+    claudeHome: join(home, 'claude'),
     drainIntervalMs: 3_600_000,
     reapIntervalMs: 3_600_000,
     statsIntervalMs: 3_600_000,
@@ -300,7 +301,7 @@ describe('segurança', () => {
   it('WebSocket: Origin de desenvolvimento só vale com devOrigins', async () => {
     const dev = await start({ devOrigins: ['http://localhost:5173'] });
     const c = await connect(dev.port, 'http://localhost:5173');
-    expect((await c.waitFor('hello')).protocol).toBe(1);
+    expect((await c.waitFor('hello')).protocol).toBe(2);
     const prod = await start();
     expect(await rejected(prod.port, 'http://localhost:5173')).toBe(true);
   });
@@ -329,7 +330,7 @@ describe('/ingest', () => {
   it('GET /health, /api/snapshot e /api/latency', async () => {
     const s = await start();
     const get = (url: string) => s.srv.app.inject({ method: 'GET', url, headers: { host: hostOf(s.port) } });
-    expect((await get('/health')).json()).toEqual({ ok: true, app: 'agentorbit', simulate: false, protocol: 1 });
+    expect((await get('/health')).json()).toEqual({ ok: true, app: 'agentorbit', simulate: false, protocol: 2 });
     const snap = (await get('/api/snapshot')).json() as Snapshot;
     expect(snap).toMatchObject({ simulate: false, agents: [], tasks: [], feed: [], eventsPerMin: 0 });
     expect((await get('/api/latency')).json()).toEqual({ count: 0, hookToServer: null, serverToRender: null, total: null });
@@ -342,7 +343,7 @@ describe('stream', () => {
     await post(s, ev('subagent_start', { agentId: 'a1', agentType: 'Explore' }));
     const c = await connect(s.port);
     const hello = await c.waitFor('hello');
-    expect(hello.protocol).toBe(1);
+    expect(hello.protocol).toBe(2);
     expect(hello.snapshot.agents.map((a) => a.name)).toEqual(['Explore']);
     expect(hello.snapshot.feed).toHaveLength(1);
   });
@@ -403,7 +404,7 @@ describe('spool', () => {
     const antigo = ev('session_start', { ts: 1_700_000_000_001, session: 'do-spool-1' });
     spoolFile(paths.spool, antigo);
     const srv = createServer({
-      paths, port: 0, simulate: false, config: DEFAULT_CONFIG, staticDir: join(home, 'x'),
+      paths, port: 0, simulate: false, config: DEFAULT_CONFIG, staticDir: join(home, 'x'), claudeHome: join(home, 'claude'),
       drainIntervalMs: 40, reapIntervalMs: 3_600_000, statsIntervalMs: 3_600_000,
     });
     servers.push(srv);

@@ -180,3 +180,71 @@ export function orbitPosition(radius: number, inclination: number, node: number,
   const sn = Math.sin(node);
   return [x0 * cn - z1 * sn, y1, x0 * sn + z1 * cn];
 }
+
+// ---------------------------------------------------------------- cinturão externo
+// Agentes instalados que nunca rodaram: corpos pequenos e apagados numa faixa fora da última
+// órbita. O cinturão inteiro gira rígido e devagar; cada corpo tem lugar fixo pelo beltSlot.
+
+/** Período de rotação do cinturão (s). */
+export const BELT_PERIOD = 600;
+/** Meia-largura radial da faixa e folga até a borda da última órbita. */
+export const BELT_HALF_WIDTH = 5;
+export const BELT_MARGIN = 3;
+/** Desvio radial máximo vindo da seed (o resto da largura vem do beltSlot). */
+const BELT_JITTER = 0.5;
+/** Amplitude vertical máxima (unidades). */
+export const BELT_HEIGHT = 1.2;
+export const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+/** Passo irracional do deslocamento radial por slot (constante de Padovan: 1/ρ). */
+const RADIAL_STEP = 0.7548776662466927;
+
+/** Tamanho pelo modelo, bem menor que os planetas (haiku 0.5 / sonnet 0.75 / opus 1.0). */
+export const BELT_BODY_SIZE = { haiku: 0.28, sonnet: 0.36, opus: 0.45, desconhecido: 0.36 } as const;
+
+export function beltBodyRadius(model: AgentView['model']): number {
+  return model === 'haiku' || model === 'sonnet' || model === 'opus' ? BELT_BODY_SIZE[model] : BELT_BODY_SIZE.desconhecido;
+}
+
+/**
+ * Raio central da faixa: depois da última órbita ocupada (maior orbitSlot; null = nenhum planeta,
+ * como se a órbita anterior à primeira estivesse ocupada), com folga para o maior sistema de planeta.
+ */
+export function beltRadius(maxOrbitSlot: number | null): number {
+  const last = maxOrbitSlot === null || maxOrbitSlot < 0 ? FIRST_ORBIT - ORBIT_GAP : orbitRadius(maxOrbitSlot);
+  return last + planetExtent(MAX_PLANET_RADIUS) + BELT_MARGIN + BELT_HALF_WIDTH;
+}
+
+export type BeltBody = {
+  /** Ângulo no plano XZ (rad), sem a rotação do cinturão. */
+  angle: number;
+  /** Deslocamento radial em relação ao raio central da faixa. */
+  radial: number;
+  height: number;
+  radius: number;
+};
+
+const frac = (x: number): number => x - Math.floor(x);
+
+/** Lugar do corpo no cinturão: só depende do beltSlot, da seed e do modelo (nunca dos outros corpos). */
+export function beltBody(entry: { beltSlot: number; seed: number; model: AgentView['model'] }): BeltBody {
+  const rng = mulberry32(entry.seed);
+  const slot = Math.max(0, entry.beltSlot);
+  const spread = BELT_HALF_WIDTH - BELT_JITTER;
+  return {
+    angle: (slot * GOLDEN_ANGLE) % (Math.PI * 2),
+    radial: (frac(slot * RADIAL_STEP) * 2 - 1) * spread + (rng() * 2 - 1) * BELT_JITTER,
+    height: (rng() * 2 - 1) * BELT_HEIGHT,
+    radius: beltBodyRadius(entry.model),
+  };
+}
+
+/** Posição (sem rotação do cinturão) para o raio central `beltR`. */
+export function beltPosition(body: BeltBody, beltR: number): [number, number, number] {
+  const r = beltR + body.radial;
+  return [Math.cos(body.angle) * r, body.height, Math.sin(body.angle) * r];
+}
+
+/** Ângulo de rotação rígida do cinturão no tempo de animação `t` (s). */
+export function beltRotation(t: number): number {
+  return (t * Math.PI * 2) / BELT_PERIOD;
+}

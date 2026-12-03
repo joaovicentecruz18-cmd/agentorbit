@@ -30,11 +30,11 @@ function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
 function hello(extra: Partial<Snapshot> = {}): ServerMessage {
   return {
     type: 'hello',
-    protocol: 1,
+    protocol: 2,
     snapshot: {
       serverTime: NOW, simulate: false,
       config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
-      agents: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...extra,
+      agents: [], catalog: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...extra,
     },
   };
 }
@@ -94,6 +94,30 @@ describe('Store', () => {
     expect(e2.tasks[0]!.task.status).toBe('completed');
     expect(s.runningTasks('x')).toEqual([]);
     expect(s.feed).toHaveLength(2);
+  });
+
+  it('cinturão: instalados que ainda não são planeta, por beltSlot; sai no evento que cria o planeta', () => {
+    const s = new Store();
+    const cat = (name: string, beltSlot: number) => ({ name, model: 'haiku' as const, seed: beltSlot + 11, beltSlot });
+    s.apply(hello({ agents: [agent('usado', 0)], catalog: [cat('zeta', 2), cat('usado', 0), cat('alfa', 1)] }), NOW);
+    expect(s.beltAgents().map((c) => c.name)).toEqual(['alfa', 'zeta']);
+    const events = collect(s);
+
+    s.apply({ type: 'catalog', catalog: [cat('usado', 0), cat('alfa', 1), cat('zeta', 2), cat('novo', 3)] }, NOW);
+    expect(events.at(-1)).toEqual({ type: 'catalog' });
+    expect(s.beltAgents().map((c) => c.name)).toEqual(['alfa', 'zeta', 'novo']);
+
+    s.apply(eventMsg(feed({ kind: 'subagent_start', agent: 'alfa' }), { agents: [agent('alfa', 1, { running: 1 })] }), NOW);
+    const e = events.at(-1)!;
+    if (e.type !== 'event') throw new Error();
+    expect(e.newAgents).toEqual(['alfa']);
+    expect(s.beltAgents().map((c) => c.name)).toEqual(['zeta', 'novo']);
+
+    // snapshot antigo (sem catalog) não quebra
+    const old = hello();
+    if (old.type === 'hello') delete (old.snapshot as Partial<Snapshot>).catalog;
+    s.apply(old, NOW);
+    expect(s.beltAgents()).toEqual([]);
   });
 
   it('projeto novo entra na lista ordenada, sem repetir', () => {

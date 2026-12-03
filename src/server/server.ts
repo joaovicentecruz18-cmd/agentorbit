@@ -2,10 +2,12 @@
 // Segurança: só 127.0.0.1, checagem de Host e Origin, sem CORS, cabeçalhos restritivos.
 import { existsSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { catalogViews, readCatalogDir, syncCatalog } from '../core/catalog.ts';
 import { openDb, type Db } from '../core/db.ts';
 import { applyEvent, reapStaleTasks } from '../core/ingest.ts';
 import type { Paths } from '../core/paths.ts';
@@ -33,6 +35,9 @@ export type ServerOptions = {
   drainIntervalMs?: number;
   reapIntervalMs?: number;
   statsIntervalMs?: number;
+  /** Pasta ~/.claude (padrão: AGENTORBIT_CLAUDE_HOME ou ~/.claude). Os agentes ficam em <claudeHome>/agents. */
+  claudeHome?: string;
+  catalogIntervalMs?: number;
   simulator?: (emit: (ev: WireEvent) => void) => Simulator;
   simProfile?: SimProfile;
   now?: () => number;
@@ -166,11 +171,25 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
     }
   }
 
+  // Catálogo dos agentes instalados. Nunca roda na simulação (dados reais fora do simulate.db).
+  function refreshCatalog(broadcast = false): void {
+    if (simulate || closed) return;
+    try {
+      const claudeHome = opts.claudeHome ?? (process.env.AGENTORBIT_CLAUDE_HOME || join(homedir(), '.claude'));
+      const defs = readCatalogDir(join(claudeHome, 'agents'));
+      if (defs && syncCatalog(db, defs, now()) && broadcast) hub.broadcast({ type: 'catalog', catalog: catalogViews(db) });
+    } catch {
+      // tenta de novo no próximo ciclo
+    }
+  }
+
   async function listen(): Promise<{ port: number }> {
     await ready;
     await app.listen({ host: '127.0.0.1', port: opts.port });
     started = true;
     if (!simulate) {
+      refreshCatalog();
+      timers.push(setInterval(() => refreshCatalog(true), opts.catalogIntervalMs ?? 15_000));
       drain();
       timers.push(setInterval(drain, opts.drainIntervalMs ?? 2000));
     } else {

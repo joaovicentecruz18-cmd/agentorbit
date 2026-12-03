@@ -2,7 +2,7 @@
 import type { Store } from '../state/store.ts';
 import { h, replaceKeepFocus } from './dom.ts';
 import { formatAgo, formatClock, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { agentRows, historyRows, projectOptions, sessionRows } from './selectors.ts';
+import { agentRows, beltRows, historyRows, projectOptions, sessionRows } from './selectors.ts';
 import type { SceneControls } from './types.ts';
 
 export type Panel = {
@@ -17,10 +17,54 @@ function emptyMsg(text: string): HTMLElement {
 
 export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
   const list = h('div', { cls: 'hud-list' });
+  const beltList = h('div', { cls: 'hud-list belt-list', attrs: { id: 'belt-list' } });
+  const toggle = h('button', { cls: 'belt-toggle', attrs: { type: 'button', 'aria-controls': 'belt-list', 'aria-expanded': 'true' } });
+  const beltSection = h('section', { cls: 'belt-section' }, toggle, beltList);
+  beltSection.hidden = true;
+  const el = h('div', { cls: 'hud-panel-inner' }, list, beltSection);
+  let beltOpen = true;
+  let beltDirty = true;
   let lastSig = '';
-  return {
-    el: list,
+
+  // a lista do cinturão só se refaz quando o catálogo ou o conjunto de planetas muda
+  store.subscribe((e) => {
+    if (e.type === 'reset' || e.type === 'catalog' || (e.type === 'event' && e.newAgents.length > 0)) beltDirty = true;
+  });
+  toggle.addEventListener('click', () => {
+    beltOpen = !beltOpen;
+    beltDirty = true;
+    panel.render(Date.now());
+  });
+
+  function renderBelt(): void {
+    if (!beltDirty) return;
+    beltDirty = false;
+    const rows = beltRows(store);
+    beltSection.hidden = rows.length === 0;
+    if (rows.length === 0) return;
+    toggle.setAttribute('aria-expanded', String(beltOpen));
+    toggle.replaceChildren(h('span', { cls: 'chev', text: '▾', attrs: { 'aria-hidden': 'true' } }), h('span', { text: `Disponíveis — nunca usados (${rows.length})` }));
+    beltList.hidden = !beltOpen;
+    if (!beltOpen) return;
+    replaceKeepFocus(
+      beltList,
+      rows.map((r) => {
+        const btn = h(
+          'button',
+          { cls: 'hud-row belt-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o agente ${r.name}, nunca usado` } },
+          h('span', { cls: 'row-head' }, h('span', { cls: 'row-title', text: r.name })),
+          h('span', { cls: 'row-sub', text: `${modelLabel(r.model)} · nunca usado` }),
+        );
+        btn.addEventListener('click', () => scene.focusAgent(r.name));
+        return btn;
+      }),
+    );
+  }
+
+  const panel: Panel = {
+    el,
     render(now) {
+      renderBelt();
       const rows = agentRows(store, now);
       const sig = JSON.stringify(rows);
       if (sig === lastSig) return;
@@ -52,6 +96,7 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
       );
     },
   };
+  return panel;
 }
 
 export function createSessionsPanel(store: Store, onProject: (project: string | null) => void): Panel {

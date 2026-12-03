@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot, TaskView } from '../src/shared/protocol.ts';
 import { currentAction, describeEvent, formatAgo, formatClock, formatDuration, modelLabel } from '../src/web/hud/format.ts';
 import { DEFAULT_PREFS, loadPrefs, parsePrefs, savePrefs } from '../src/web/hud/prefs.ts';
-import { agentRows, feedRows, historyRows, openSessions, projectOptions, sessionRows } from '../src/web/hud/selectors.ts';
+import { agentRows, beltRows, beltTooltip, feedRows, historyRows, openSessions, projectOptions, sessionRows } from '../src/web/hud/selectors.ts';
 import { Store, type StoreEvent } from '../src/web/state/store.ts';
 
 const NOW = 5_000_000;
@@ -37,10 +37,10 @@ function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
 function storeWith(s: Partial<Snapshot>): Store {
   const st = new Store();
   const msg: ServerMessage = {
-    type: 'hello', protocol: 1,
+    type: 'hello', protocol: 2,
     snapshot: {
       serverTime: NOW, simulate: false, config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
-      agents: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,
+      agents: [], catalog: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,
     },
   };
   st.apply(msg, NOW);
@@ -108,6 +108,23 @@ describe('selectors', () => {
     expect(rows[0]!.status).toBe('multi');
     st.setProjectFilter('beta');
     expect(agentRows(st, NOW)[0]!.running).toBe(1);
+  });
+
+  it('beltRows e beltTooltip: alfabética, contagem e some quando vira planeta', () => {
+    const cat = (name: string, slot: number, model: AgentView['model'] = 'haiku') => ({ name, model, seed: slot, beltSlot: slot });
+    const st = storeWith({ catalog: [cat('zeta', 0), cat('alfa', 1, 'opus'), cat('meio', 2)], agents: [agent('meio', 0)] });
+    expect(beltRows(st).map((r) => r.name)).toEqual(['alfa', 'zeta']);
+    expect(beltRows(st)[0]!.model).toBe('opus');
+    const tip = beltTooltip(st, 'zeta')!;
+    expect(tip.title).toBe('zeta');
+    expect(tip.status).toBe('Nunca usado');
+    expect(tip.note).toContain('~/.claude/agents');
+    expect(beltTooltip(st, 'meio')).toBeNull();
+    expect(beltTooltip(st, 'inexistente')).toBeNull();
+    st.apply({ type: 'event', replay: false, event: feed(), agents: [agent('zeta', 1)], sessions: [], tasks: [] } as unknown as ServerMessage, NOW);
+    expect(beltRows(st).map((r) => r.name)).toEqual(['alfa']);
+    expect(beltTooltip(st, 'zeta')).toBeNull();
+    expect(beltRows(storeWith({}))).toEqual([]);
   });
 
   it('sessionRows: ativas primeiro, ociosa pelo limite, encerrada; filtro de projeto', () => {

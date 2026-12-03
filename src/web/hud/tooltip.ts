@@ -3,7 +3,7 @@ import type { HoverTarget } from '../scene/types.ts';
 import type { Store } from '../state/store.ts';
 import { h } from './dom.ts';
 import { currentAction, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { openSessions } from './selectors.ts';
+import { beltTooltip, openSessions } from './selectors.ts';
 
 export type Tooltip = {
   el: HTMLElement;
@@ -36,6 +36,16 @@ export function createTooltip(store: Store): Tooltip {
         line('Status', STATUS_LABEL[store.agentStatus(a.name, now)]),
         line('Em execução', `${a.running} · total ${a.totalTasks}`),
         line('Erros', String(a.totalErrors)),
+      ];
+    }
+    if (target.kind === 'belt') {
+      const b = beltTooltip(store, target.agent);
+      if (!b) return null;
+      return [
+        h('div', { cls: 'tt-title', text: b.title }),
+        line('Modelo', modelLabel(b.model)),
+        line('Status', b.status),
+        h('div', { cls: 'tt-note', text: b.note }),
       ];
     }
     if (target.kind === 'moon') {

@@ -65,5 +65,7 @@ export interface WorldApi {
 
 export type HoverTarget =
   | { kind: 'planet'; agent: string }
+  /** Agente instalado que nunca rodou (corpo do cinturão externo). */
+  | { kind: 'belt'; agent: string }
   | { kind: 'moon'; taskId: string }
   | { kind: 'blackhole' };

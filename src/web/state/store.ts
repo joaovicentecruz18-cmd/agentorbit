@@ -3,6 +3,7 @@
 import { agentStatus, type AgentStatus } from '../../core/state-machine.ts';
 import type {
   AgentView,
+  CatalogEntry,
   ClientConfig,
   FeedEvent,
   ServerMessage,
@@ -20,6 +21,8 @@ export type StoreEvent =
   | { type: 'event'; event: FeedEvent; replay: boolean; tasks: TaskChange[]; agents: AgentView[]; newAgents: string[] }
   | { type: 'update'; tasks: TaskChange[]; agents: AgentView[] }
   | { type: 'stats'; eventsPerMin: number }
+  /** Lista de agentes instalados mudou: o cinturão e a lista do HUD devem se refazer. */
+  | { type: 'catalog' }
   | { type: 'connection'; state: ConnectionState }
   /** Ajustes do servidor mudaram (modo estrito, ociosidade). persisted = false na simulação. */
   | { type: 'config'; persisted: boolean }
@@ -35,6 +38,8 @@ const DEFAULT_CONFIG: ClientConfig = { idleAfterMs: 30_000, errorFlashMs: 4000, 
 
 export class Store {
   agents = new Map<string, AgentView>();
+  /** Agentes instalados em ~/.claude/agents (usados ou não). */
+  catalog = new Map<string, CatalogEntry>();
   tasks = new Map<string, TaskView>();
   sessions = new Map<string, SessionView>();
   feed: FeedEvent[] = [];
@@ -76,6 +81,7 @@ export class Store {
       case 'hello': {
         const s = msg.snapshot;
         this.agents = new Map(s.agents.map((a) => [a.name, a]));
+        this.catalog = new Map((s.catalog ?? []).map((c) => [c.name, c]));
         this.tasks = new Map(s.tasks.map((t) => [t.id, t]));
         this.sessions = new Map(s.sessions.map((x) => [x.id, x]));
         this.feed = s.feed.slice(-FEED_LIMIT);
@@ -118,11 +124,23 @@ export class Store {
         this.clockOffset = msg.serverTime - localNow;
         this.emit({ type: 'stats', eventsPerMin: msg.eventsPerMin });
         break;
+      case 'catalog':
+        this.catalog = new Map(msg.catalog.map((c) => [c.name, c]));
+        this.emit({ type: 'catalog' });
+        break;
       case 'config':
         this.config = msg.config;
         this.emit({ type: 'config', persisted: msg.persisted });
         break;
     }
+  }
+
+  /**
+   * Cinturão: agentes instalados que ainda não viraram planeta, por beltSlot. Um agente sai
+   * daqui no mesmo evento em que entra em `agents` (o `event` traz o planeta novo em newAgents).
+   */
+  beltAgents(): CatalogEntry[] {
+    return [...this.catalog.values()].filter((c) => !this.agents.has(c.name)).sort((a, b) => a.beltSlot - b.beltSlot);
   }
 
   /** Planetas na ordem das órbitas (slot). */

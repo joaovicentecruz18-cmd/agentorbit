@@ -72,6 +72,13 @@ function easeOutCubic(x: number): number {
   return 1 - (1 - x) ** 3;
 }
 
+function easeInOutCubic(x: number): number {
+  return x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+}
+
+/** Voo de um planeta que acabou de sair do cinturão: parte do corpo e vai até a órbita. */
+type Launch = { from: THREE.Vector3; fromScale: number; t: number; dur: number };
+
 type Uniforms = Record<string, { value: number }>;
 
 export class PlanetView {
@@ -105,6 +112,7 @@ export class PlanetView {
   private labelState = '';
   private overflowCount = 0;
   private labelsOccluded = false;
+  private launch: Launch | null = null;
 
   constructor(agent: AgentView, shared: SharedUniforms, spheres: SphereSet, instant: boolean) {
     this.name = agent.name;
@@ -225,6 +233,19 @@ export class PlanetView {
     this.root.scale.setScalar(Math.max(0.001, easeOutCubic(this.appear)));
   }
 
+  /** Parte de `from` (corpo do cinturão de raio `fromRadius`) e voa até a órbita em `dur` s. */
+  startLaunch(from: THREE.Vector3, fromRadius: number, dur: number): void {
+    this.appear = 1;
+    this.launch = { from: from.clone(), fromScale: Math.max(0.001, fromRadius / this.params.radius), t: 0, dur };
+    this.placeAt();
+    this.root.position.copy(from);
+    this.root.scale.setScalar(this.launch.fromScale);
+  }
+
+  get launching(): boolean {
+    return this.launch !== null;
+  }
+
   applyGeometry(spheres: SphereSet): void {
     this.body.geometry = spheres.planet;
     this.atmosphere.geometry = spheres.planet;
@@ -264,7 +285,19 @@ export class PlanetView {
 
     this.theta += ((dt * TAU) / this.params.orbitalPeriod) * this.speed;
     this.placeAt();
-    this.root.scale.setScalar(Math.max(0.001, easeOutCubic(this.appear)));
+    let scale = Math.max(0.001, easeOutCubic(this.appear));
+    let lineK = this.appear;
+    const fl = this.launch;
+    if (fl) {
+      fl.t += dt;
+      const k = Math.min(1, fl.t / fl.dur);
+      const e = easeInOutCubic(k);
+      this.root.position.lerpVectors(fl.from, this.root.position, e);
+      scale = fl.fromScale + (1 - fl.fromScale) * e;
+      lineK = k;
+      if (k >= 1) this.launch = null;
+    }
+    this.root.scale.setScalar(scale);
     this.body.rotation.y += ((dt * TAU) / this.params.rotationPeriod) * (reducedMotion ? 0.5 : 1);
 
     const a = this.alpha * this.appear;
@@ -281,7 +314,7 @@ export class PlanetView {
       ru.uAlpha!.value = a;
       ru.uBright!.value = this.bright;
     }
-    this.lineMat.opacity = (0.07 + 0.13 * Math.min(1, Math.max(0, (this.bright - 0.45) / 0.55))) * this.appear;
+    this.lineMat.opacity = (0.07 + 0.13 * Math.min(1, Math.max(0, (this.bright - 0.45) / 0.55))) * lineK;
 
     // Rótulo: só mexe no DOM quando o estado muda.
     const ls = status === 'error' ? 'error' : status === 'idle' ? 'idle' : 'on';

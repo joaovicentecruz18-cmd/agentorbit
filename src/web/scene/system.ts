@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { AgentView, TaskView } from '../../shared/protocol.ts';
 import type { Store, StoreEvent, TaskChange } from '../state/store.ts';
+import { BeltView } from './belt.ts';
 import { CameraRig } from './camera.ts';
-import { FIRST_ORBIT, MAX_MOONS, planetExtent, visibleMoons } from './layout.ts';
+import { BELT_HALF_WIDTH, FIRST_ORBIT, MAX_MOONS, beltRadius, planetExtent, visibleMoons } from './layout.ts';
 import { MoonView, type MoonEnd } from './moon.ts';
 import { createSharedUniforms, PlanetView, SphereSet, type SharedUniforms } from './planet.ts';
 import type { QualitySettings } from './quality.ts';
@@ -15,6 +16,11 @@ const CLICK_SLOP_PX = 5;
 const BLACK_HOLE_PICK_R = 3;
 /** Raio aparente da sombra (parâmetro de impacto crítico 3√3/2·rs ≈ 2.6) com folga. */
 const SHADOW_R = 2.9;
+/** Voo do planeta que sai do cinturão até a órbita (s). */
+/** Largura coberta pelo painel esquerdo (~300) e pelo feed à direita (~320). */
+const SIDE_PANELS_PX = 640;
+const LAUNCH_S = 2;
+const LAUNCH_S_REDUCED = 0.6;
 
 type HoverCb = (target: HoverTarget | null, clientX: number, clientY: number) => void;
 
@@ -26,6 +32,12 @@ export class OrbitSystem implements SceneModule {
   private spheres: SphereSet;
   private currentLevel: string;
   private readonly rig: CameraRig;
+  private readonly belt: BeltView;
+  /** Posição viva do corpo do cinturão que a câmera acompanha. */
+  private readonly beltFollow = new THREE.Vector3();
+  private beltFollowName: string | null = null;
+  /** A câmera acabou de passar do corpo para o planeta que saiu dele: não reenquadrar. */
+  private cameraHandedOver = false;
   private readonly labelRenderer = new CSS2DRenderer();
   private readonly raycaster = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -59,6 +71,8 @@ export class OrbitSystem implements SceneModule {
     this.shared.uPulse.value = this.reducedMotion ? 0 : 1;
 
     this.rig = new CameraRig(world.camera, world.canvas, this.reducedMotion);
+    this.belt = new BeltView(this.shared, this.spheres, { occluded: (pt) => this.behindShadow(pt, world.camera.position) });
+    world.scene.add(this.belt.group);
 
     const dom = this.labelRenderer.domElement;
     dom.style.position = 'absolute';
@@ -88,8 +102,26 @@ export class OrbitSystem implements SceneModule {
 
   focusAgent(name: string): void {
     const p = this.planets.get(name);
-    if (!p) return;
+    if (!p) {
+      this.focusBelt(name);
+      return;
+    }
+    this.clearBeltFollow();
     this.rig.flyToPlanet(p.position, Math.max(planetExtent(p.params.radius) * 3.2, 7));
+  }
+
+  private focusBelt(name: string): void {
+    if (!this.belt.worldOf(name, this.beltFollow)) return;
+    this.beltFollowName = name;
+    this.belt.setFocus(name);
+    this.rig.flyToPlanet(this.beltFollow, 7);
+  }
+
+  private clearBeltFollow(): void {
+    if (this.beltFollowName === null) return;
+    this.rig.release(this.beltFollow);
+    this.beltFollowName = null;
+    this.belt.setFocus(null);
   }
 
   overview(): void {
@@ -117,6 +149,7 @@ export class OrbitSystem implements SceneModule {
       p.applyGeometry(this.spheres);
       for (const m of p.moons.values()) m.applyGeometry(this.spheres);
     }
+    this.belt.applyGeometry(this.spheres);
     old.dispose();
   }
 
@@ -148,6 +181,9 @@ export class OrbitSystem implements SceneModule {
       }
     }
 
+    this.belt.update(dt, frame.reducedMotion, this.world.camera, this.canvas.clientWidth, this.canvas.clientHeight);
+    // o corpo acompanhado gira com o cinturão: atualiza a posição viva antes da câmera
+    if (this.beltFollowName !== null && !this.belt.worldOf(this.beltFollowName, this.beltFollow)) this.clearBeltFollow();
     this.rig.update(realDt);
 
     if (this.hoverPending) {
@@ -167,6 +203,7 @@ export class OrbitSystem implements SceneModule {
     c.removeEventListener('pointerup', this.onPointerUp);
     c.removeEventListener('dblclick', this.onDblClick);
     for (const name of [...this.planets.keys()]) this.removePlanet(name);
+    this.belt.dispose();
     this.rig.dispose();
     this.spheres.dispose();
     this.labelRenderer.domElement.remove();
@@ -183,6 +220,9 @@ export class OrbitSystem implements SceneModule {
     if (this.disposed) return;
     if (e.type === 'reset') {
       this.syncAll(true);
+    } else if (e.type === 'catalog') {
+      this.refreshBelt(false);
+      if (!this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
     } else if (e.type === 'event') {
       this.applyChanges(e.agents, e.tasks, !e.replay, e.newAgents);
     } else if (e.type === 'update') {
@@ -197,7 +237,7 @@ export class OrbitSystem implements SceneModule {
     let added = false;
     for (const a of agents) {
       if (!this.planets.has(a.name)) {
-        this.addPlanet(a, !(animate && newAgents.includes(a.name)));
+        this.addPlanet(a, !(animate && newAgents.includes(a.name)), animate);
         added = true;
       }
     }
@@ -206,14 +246,16 @@ export class OrbitSystem implements SceneModule {
       if (!this.planets.has(t.task.agent)) {
         const a = this.store.agents.get(t.task.agent);
         if (a) {
-          this.addPlanet(a, !animate);
+          this.addPlanet(a, !animate, animate);
           added = true;
         }
       }
       touched.add(t.task.agent);
     }
+    if (added) this.refreshBelt(false);
     for (const name of touched) this.syncMoons(name, !animate);
-    if (added && !this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
+    if (added && !this.cameraHandedOver && !this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
+    this.cameraHandedOver = false;
   }
 
   /** Reconstrói a partir do store sem animação, preservando planetas já existentes (sem saltos). */
@@ -221,16 +263,40 @@ export class OrbitSystem implements SceneModule {
     const agents = this.store.agentsBySlot();
     const names = new Set(agents.map((a) => a.name));
     for (const name of [...this.planets.keys()]) if (!names.has(name)) this.removePlanet(name);
-    for (const a of agents) if (!this.planets.has(a.name)) this.addPlanet(a, instant);
+    for (const a of agents) if (!this.planets.has(a.name)) this.addPlanet(a, instant, false);
     for (const a of agents) this.syncMoons(a.name, instant);
+    this.refreshBelt(instant);
     if (!this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
   }
 
-  private addPlanet(agent: AgentView, instant: boolean): PlanetView {
-    const p = new PlanetView(agent, this.shared, this.spheres, instant);
+  /** `fromBelt`: se o agente estava no cinturão, o planeta parte do corpo e voa até a órbita. */
+  private addPlanet(agent: AgentView, instant: boolean, fromBelt: boolean): PlanetView {
+    const from = fromBelt ? this.tmpA : null;
+    const body = from ? this.belt.worldOf(agent.name, from) : null;
+    const p = new PlanetView(agent, this.shared, this.spheres, instant || body !== null);
     this.planets.set(agent.name, p);
     this.world.scene.add(p.root, p.orbitLine);
+    if (from && body) {
+      p.startLaunch(from, body.radius, this.reducedMotion ? LAUNCH_S_REDUCED : LAUNCH_S);
+      // a câmera que acompanhava o corpo passa a acompanhar o planeta
+      if (this.beltFollowName === agent.name) {
+        this.clearBeltFollow();
+        this.rig.flyToPlanet(p.position, Math.max(planetExtent(p.params.radius) * 3.2, 7));
+        this.cameraHandedOver = true;
+      }
+    }
     return p;
+  }
+
+  /** Cinturão = instalados que ainda não são planeta; o raio acompanha a última órbita ocupada. */
+  private refreshBelt(instant: boolean): void {
+    let maxSlot: number | null = null;
+    for (const name of this.planets.keys()) {
+      const slot = this.store.agents.get(name)?.orbitSlot;
+      if (slot !== undefined && (maxSlot === null || slot > maxSlot)) maxSlot = slot;
+    }
+    this.belt.setEntries(this.store.beltAgents(), beltRadius(maxSlot), instant);
+    if (this.beltFollowName !== null && !this.belt.has(this.beltFollowName)) this.clearBeltFollow();
   }
 
   private removePlanet(name: string): void {
@@ -289,11 +355,23 @@ export class OrbitSystem implements SceneModule {
   // ---------------------------------------------------------------- câmera
 
   private overviewNow(instant: boolean): void {
+    this.clearBeltFollow();
     let maxR = FIRST_ORBIT;
     for (const p of this.planets.values()) maxR = Math.max(maxR, p.params.orbitRadius + p.params.radius * 2);
+    if (this.belt.count > 0) maxR = Math.max(maxR, this.belt.targetRadius + BELT_HALF_WIDTH + 1);
     const cam = this.world.camera;
-    const half = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * Math.min(1, cam.aspect || 1);
-    const dist = Math.min(560, ((maxR + 4) / half) * 0.85);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+    const aspect = cam.aspect || 1;
+    let dist = ((maxR + 4) / (tanV * Math.min(1, aspect))) * 0.85;
+    if (this.belt.count > 0) {
+      // com o cinturão: cabe inteiro na faixa livre entre o painel esquerdo e o feed à direita
+      const w = this.canvas.clientWidth || 1280;
+      const free = THREE.MathUtils.clamp((w - SIDE_PANELS_PX) / w, 0.45, 1);
+      const distH = (maxR * 1.22) / (tanV * aspect * free);
+      const distV = (maxR * 0.8) / tanV; // a elipse vista de ~30° ocupa ~metade da altura
+      dist = Math.max(dist, distH, distV);
+    }
+    dist = Math.min(590, dist);
     this.tmpA.set(0, 0, 0);
     this.tmpB.set(0, 0.5, 0.86).multiplyScalar(dist);
     this.rig.flyToFixed(this.tmpA, this.tmpB, instant);
@@ -325,7 +403,8 @@ export class OrbitSystem implements SceneModule {
     if (Math.hypot(ev.clientX - this.downX, ev.clientY - this.downY) >= CLICK_SLOP_PX) return;
     this.aim(ev.clientX, ev.clientY);
     const hit = this.pick();
-    if (hit.planet) this.focusAgent(hit.planet.name);
+    if (hit.belt) this.focusAgent(hit.belt);
+    else if (hit.planet) this.focusAgent(hit.planet.name);
   };
 
   private readonly onDblClick = (): void => {
@@ -339,7 +418,7 @@ export class OrbitSystem implements SceneModule {
   }
 
   /** Raio contra esferas de planetas/luas (com tolerância mínima em pixels) e o buraco negro. */
-  private pick(): { planet: PlanetView | null; moon: MoonView | null; blackHole: boolean } {
+  private pick(): { planet: PlanetView | null; moon: MoonView | null; belt: string | null; blackHole: boolean } {
     const ray = this.raycaster.ray;
     let bestT = Infinity;
     let planet: PlanetView | null = null;
@@ -364,12 +443,19 @@ export class OrbitSystem implements SceneModule {
         }
       }
     }
+    let belt: string | null = null;
+    const bh = this.belt.pick(ray, (pt) => this.behindShadow(pt, ray.origin));
+    if (bh && bh.t < bestT) {
+      belt = bh.name;
+      planet = null;
+      moon = null;
+    }
     let blackHole = false;
-    if (!planet) {
+    if (!planet && !belt) {
       ray.closestPointToPoint(this.tmpA.set(0, 0, 0), this.tmpB);
       blackHole = this.tmpB.length() < BLACK_HOLE_PICK_R;
     }
-    return { planet, moon, blackHole };
+    return { planet, moon, belt, blackHole };
   }
 
   /**
@@ -406,7 +492,8 @@ export class OrbitSystem implements SceneModule {
     this.aim(this.hoverX, this.hoverY);
     const hit = this.pick();
     let target: HoverTarget | null = null;
-    if (hit.moon) target = { kind: 'moon', taskId: hit.moon.taskId };
+    if (hit.belt) target = { kind: 'belt', agent: hit.belt };
+    else if (hit.moon) target = { kind: 'moon', taskId: hit.moon.taskId };
     else if (hit.planet) target = { kind: 'planet', agent: hit.planet.name };
     else if (hit.blackHole) target = { kind: 'blackhole' };
     for (const cb of this.hoverCbs) cb(target, this.hoverX, this.hoverY);

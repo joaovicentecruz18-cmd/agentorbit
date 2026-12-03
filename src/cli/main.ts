@@ -243,6 +243,12 @@ async function status(settingsPath: string, port: number, paths: ReturnType<type
       const total = (db.prepare('SELECT COUNT(*) AS n FROM events').get() as { n: number }).n;
       const agents = (db.prepare('SELECT COUNT(*) AS n FROM agents').get() as { n: number }).n;
       console.log(`Eventos    ${(recent / 5).toFixed(1)}/min (últimos 5 min), ${total} no total; ${agents} planeta(s)`);
+    try {
+      const n = (db.prepare('SELECT COUNT(*) AS n FROM catalog WHERE present = 1').get() as { n: number }).n;
+      console.log(`Catálogo   ${n} agentes instalados`);
+    } catch {
+      // banco sem a tabela
+    }
     } finally {
       db.close();
     }

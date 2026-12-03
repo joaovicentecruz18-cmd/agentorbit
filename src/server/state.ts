@@ -1,4 +1,5 @@
 // Consultas puras sobre o banco, devolvendo os tipos do protocolo (snake_case → camelCase).
+import { catalogViews } from '../core/catalog.ts';
 import type { Db } from '../core/db.ts';
 import type { TaskStatus } from '../core/state-machine.ts';
 import type { AgentView, ClientConfig, FeedEvent, SessionView, Snapshot, TaskView } from '../shared/protocol.ts';
@@ -156,6 +157,7 @@ export function buildSnapshot(db: Db, opts: { simulate: boolean; config: Config;
     simulate: opts.simulate,
     config: clientConfig(opts.config),
     agents: agentViews(db),
+    catalog: opts.simulate ? [] : catalogViews(db),
     tasks,
     sessions,
     feed,

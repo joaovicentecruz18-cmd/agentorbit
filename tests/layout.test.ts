@@ -2,13 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { fnv1a32 } from '../src/core/seed.ts';
 import type { TaskView } from '../src/shared/protocol.ts';
 import {
+  BELT_HALF_WIDTH,
+  BELT_MARGIN,
+  BELT_PERIOD,
   BLACK_HOLE,
+  GOLDEN_ANGLE,
   MAX_INCLINATION,
   MAX_MOONS,
   MAX_PLANET_RADIUS,
   MOON_SIZE,
   ORBIT_GAP,
   PLANET_KINDS,
+  beltBody,
+  beltBodyRadius,
+  beltPosition,
+  beltRadius,
+  beltRotation,
   moonOrbit,
   moonOrbitRadius,
   orbitPosition,
@@ -146,5 +155,90 @@ describe('luas', () => {
 
   it('sem tarefas: nenhuma lua, sem +N', () => {
     expect(visibleMoons([])).toEqual({ visible: [], overflow: 0 });
+  });
+});
+
+describe('cinturão externo', () => {
+  const entry = (name: string, slot: number, model: 'haiku' | 'sonnet' | 'opus' | null = 'sonnet') => ({
+    beltSlot: slot,
+    seed: fnv1a32(name),
+    model,
+  });
+  const pos = (slot: number, r: number, name = `agente-${slot}`) => beltPosition(beltBody(entry(name, slot)), r);
+
+  it('raio do cinturão fica fora da última órbita, com folga para o maior planeta', () => {
+    for (let s = 0; s < 64; s++) {
+      const inner = beltRadius(s) - BELT_HALF_WIDTH;
+      expect(inner).toBeGreaterThanOrEqual(orbitRadius(s) + planetExtent(MAX_PLANET_RADIUS) + BELT_MARGIN - 1e-9);
+      expect(beltRadius(s + 1)).toBeGreaterThan(beltRadius(s));
+    }
+    expect(beltRadius(null) - BELT_HALF_WIDTH).toBeGreaterThan(BLACK_HOLE.diskOuter);
+    expect(beltRadius(0)).toBeGreaterThan(beltRadius(null));
+  });
+
+  it('todo corpo, a qualquer distância 3D da origem, fica fora da última órbita', () => {
+    for (const last of [null, 0, 4, 9, 63]) {
+      const r = beltRadius(last);
+      const lastR = last === null ? 0 : orbitRadius(last);
+      for (let s = 0; s < 200; s++) {
+        const [x, y, z] = pos(s, r);
+        expect(Math.hypot(x, y, z)).toBeGreaterThan(lastR + planetExtent(MAX_PLANET_RADIUS));
+      }
+    }
+  });
+
+  it('posição estável: depende só do slot e da seed, não de outros corpos', () => {
+    const a = pos(7, 80, 'revisor');
+    for (let s = 0; s < 100; s++) pos(s, 80); // entram outros slots
+    expect(pos(7, 80, 'revisor')).toEqual(a);
+    expect(beltBody(entry('x', 3))).toEqual(beltBody(entry('x', 3)));
+    // o raio só desloca o corpo radialmente: o ângulo e a altura não mudam
+    const b = beltBody(entry('x', 3));
+    expect(beltPosition(b, 50)[1]).toBe(beltPosition(b, 90)[1]);
+  });
+
+  it('ângulo = beltSlot × ângulo de ouro', () => {
+    for (const s of [0, 1, 5, 40]) {
+      const a = beltBody(entry('n', s)).angle;
+      const want = (s * GOLDEN_ANGLE) % (Math.PI * 2);
+      expect(a).toBeCloseTo(want, 9);
+    }
+  });
+
+  it('corpos nunca se tocam (slots 0..199, qualquer raio, modelos misturados)', () => {
+    const models = ['haiku', 'sonnet', 'opus', null] as const;
+    for (const last of [null, 0, 9, 63]) {
+      const r = beltRadius(last);
+      const bodies = Array.from({ length: 200 }, (_, s) => {
+        const b = beltBody(entry(`agente-${s}`, s, models[s % 4]));
+        return { p: beltPosition(b, r), r: b.radius };
+      });
+      let worst = Infinity;
+      for (let i = 0; i < bodies.length; i++) {
+        for (let j = i + 1; j < bodies.length; j++) {
+          const a = bodies[i]!;
+          const b = bodies[j]!;
+          const d = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1], a.p[2] - b.p[2]);
+          worst = Math.min(worst, d - (a.r + b.r));
+        }
+      }
+      expect(worst).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('raio do corpo pelo modelo, menor que o do planeta', () => {
+    expect(beltBodyRadius('haiku')).toBe(0.28);
+    expect(beltBodyRadius('sonnet')).toBe(0.36);
+    expect(beltBodyRadius('opus')).toBe(0.45);
+    expect(beltBodyRadius(null)).toBe(0.36);
+    expect(beltBodyRadius('fable')).toBe(0.36);
+    for (const m of ['haiku', 'sonnet', 'opus', null] as const) expect(beltBodyRadius(m)).toBeLessThan(planetRadius(m));
+  });
+
+  it('gira rígido, ~10 min por volta', () => {
+    expect(BELT_PERIOD).toBe(600);
+    expect(beltRotation(0)).toBe(0);
+    expect(beltRotation(BELT_PERIOD)).toBeCloseTo(Math.PI * 2, 12);
+    expect(beltRotation(150)).toBeCloseTo(Math.PI / 2, 12);
   });
 });

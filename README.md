@@ -110,6 +110,7 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 
 - **Clique** num planeta (ou numa lua) para voar até ele; **duplo clique** ou **Esc** volta à visão geral; arraste para girar e use a roda para aproximar.
 - **1–9** focam os planetas, **espaço** pausa, **H** esconde o HUD e **F** mostra o FPS.
+- **Cinturão externo:** os agentes instalados em `~/.claude/agents` que ainda não rodaram aparecem como planetas pequenos num cinturão além da última órbita, e na aba Agentes em "Disponíveis — nunca usados". Na primeira vez que um deles roda, ele sai do cinturão e ganha órbita própria. Agentes novos ou apagados na pasta aparecem ou somem em até 15 s. Agentes de projeto (`.claude/agents` dentro de um projeto) só aparecem quando rodam.
 - Barra lateral: agentes, sessões e projetos (filtro por projeto), histórico das últimas tarefas e ajustes (qualidade gráfica, nomes na cena, modo estrito, tempo para ocioso).
 - Feed à direita: os eventos ao vivo.
 - Qualidade: **Automática** (padrão) baixa o nível se o FPS cair abaixo de 50 e volta quando sobra folga. Para fixar pela URL use `?q=alta`, `?q=media` ou `?q=baixa`.
@@ -119,6 +120,8 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 O AgentOrbit grava **metadados**, nunca conteúdo. Cada hook passa por uma lista de campos permitidos antes de gravar ou enviar.
 
 **É gravado:** horário; sessão; nome do projeto (só o nome da pasta); tipo de evento; nome da ferramenta; caminho **relativo** do arquivo dentro do projeto; só o host de URLs acessadas (sem caminho nem query); tipo e modelo do subagente; duração; status (concluída, erro, interrompida); a descrição curta que o próprio Claude dá às chamadas `Agent`/`Bash` (até 80 caracteres, sem quebras de linha, com segredos mascarados).
+
+**Da pasta `~/.claude/agents`** o servidor lê só o `name` e o `model` do cabeçalho de cada arquivo (primeiros 4 KB); a descrição e o resto do arquivo nunca são lidos para o banco. No modo simulação a pasta não é lida.
 
 **Nunca é gravado:** prompts (de `UserPromptSubmit` só fica o fato de que houve um), código, conteúdo de arquivos, saídas de ferramentas, comandos completos, URLs com query, transcripts, mensagens dos subagentes, títulos de sessão.
 

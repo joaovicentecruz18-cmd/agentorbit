@@ -34,6 +34,28 @@ export function agentRows(store: Store, localNow: number): AgentRow[] {
   }));
 }
 
+export type BeltRow = { name: string; model: AgentView['model'] };
+
+/** Instalados que nunca rodaram (cinturão), em ordem alfabética. */
+export function beltRows(store: Store): BeltRow[] {
+  return store
+    .beltAgents()
+    .map((c) => ({ name: c.name, model: c.model }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+/** Texto do tooltip de um agente do cinturão; null se ele não está mais lá (virou planeta). */
+export function beltTooltip(store: Store, name: string): { title: string; model: AgentView['model']; status: string; note: string } | null {
+  const c = store.catalog.get(name);
+  if (!c || store.agents.has(name)) return null;
+  return {
+    title: c.name,
+    model: c.model,
+    status: 'Nunca usado',
+    note: 'Instalado em ~/.claude/agents. Vira planeta na primeira vez que rodar.',
+  };
+}
+
 export type SessionState = 'ativa' | 'ociosa' | 'encerrada';
 
 export type SessionRow = SessionView & { state: SessionState; runningTasks: number };
