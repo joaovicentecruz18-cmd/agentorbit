@@ -19,12 +19,18 @@ export type QualitySettings = {
   /** Oitavas de ruído (disco, nebulosa, superfícies). */
   noiseOctaves: number;
   nebula: boolean;
+  /** Poeira em anéis: 0 simples (só anéis), 1 média, 2 completa (granulado e brilho). */
+  dustDetail: 0 | 1 | 2;
+  /** Rastro horizontal anamórfico: 0 desligado; senão a intensidade (1 = alta). */
+  streak: number;
+  /** Anel de fótons extra na lente. */
+  photonRing: boolean;
 };
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = {
-  alta: { level: 'alta', maxPixelRatio: 2, lensScale: 1, lensSteps: 160, bloom: true, bloomStrength: 0.6, starCount: 9000, noiseOctaves: 5, nebula: true },
-  media: { level: 'media', maxPixelRatio: 1.5, lensScale: 0.75, lensSteps: 100, bloom: true, bloomStrength: 0.45, starCount: 6000, noiseOctaves: 4, nebula: true },
-  baixa: { level: 'baixa', maxPixelRatio: 1, lensScale: 0.5, lensSteps: 60, bloom: false, bloomStrength: 0, starCount: 3000, noiseOctaves: 3, nebula: false },
+  alta: { level: 'alta', maxPixelRatio: 2, lensScale: 1, lensSteps: 160, bloom: true, bloomStrength: 0.6, starCount: 9000, noiseOctaves: 5, nebula: true, dustDetail: 2, streak: 26, photonRing: true },
+  media: { level: 'media', maxPixelRatio: 1.5, lensScale: 0.75, lensSteps: 100, bloom: true, bloomStrength: 0.45, starCount: 6000, noiseOctaves: 4, nebula: true, dustDetail: 1, streak: 15, photonRing: true },
+  baixa: { level: 'baixa', maxPixelRatio: 1, lensScale: 0.5, lensSteps: 60, bloom: false, bloomStrength: 0, starCount: 3000, noiseOctaves: 3, nebula: false, dustDetail: 0, streak: 0, photonRing: false },
 };
 
 export type AutoQualityOptions = {

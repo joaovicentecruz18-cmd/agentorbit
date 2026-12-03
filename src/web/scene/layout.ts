@@ -1,7 +1,7 @@
 // Layout determinístico do sistema: parâmetros do planeta a partir da seed do
 // agente e órbitas que nunca colidem nem mudam quando outro planeta aparece.
 // Puro (sem three.js, sem DOM): testado em tests/layout.test.ts.
-import { mulberry32 } from '../../core/seed.ts';
+import { fnv1a32, mulberry32 } from '../../core/seed.ts';
 import type { AgentView, TaskView } from '../../shared/protocol.ts';
 
 /** Unidades da cena: raio de Schwarzschild = 1. Buraco negro na origem, disco no plano XZ. */
@@ -247,4 +247,79 @@ export function beltPosition(body: BeltBody, beltR: number): [number, number, nu
 /** Ângulo de rotação rígida do cinturão no tempo de animação `t` (s). */
 export function beltRotation(t: number): number {
   return (t * Math.PI * 2) / BELT_PERIOD;
+}
+
+// ---------------------------------------------------------------- disco de poeira
+// Plano y = 0, de DUST_INNER (a lente calcula de 9 a 14) até perto do cinturão. Cada planeta
+// abre uma lacuna no raio da própria órbita; o shader indexa as lacunas pelo slot.
+
+export const DUST_INNER = 9;
+/** Até onde a lente calcula a poeira; daí em diante é o mesh rasterizado (continuidade sem costura). */
+export const DUST_LENS_OUTER = 14;
+/** Número de slots de órbita com lacuna (o shader tem um vetor desse tamanho). */
+export const DUST_GAP_SLOTS = 16;
+/** Meia-largura da lacuna (unidades; gaussiana). */
+export const DUST_GAP_HALF_WIDTH = 1.5;
+/** Faixa em que a poeira some antes do limite externo. */
+export const DUST_OUTER_FADE = 14;
+
+/** Slot de órbita mais próximo do raio r (pode cair fora de 0..DUST_GAP_SLOTS-1). */
+export function gapSlotOf(r: number): number {
+  return Math.round((r - FIRST_ORBIT) / ORBIT_GAP);
+}
+
+/** Raios (centro) das lacunas de poeira para os slots ocupados, na ordem dos slots. */
+export function dustGapRadii(slots: readonly number[]): number[] {
+  return [...new Set(slots.filter((s) => Number.isInteger(s) && s >= 0 && s < DUST_GAP_SLOTS))].sort((a, b) => a - b).map(orbitRadius);
+}
+
+/** Força (0..1) da lacuna por slot: o maior `appear` dos planetas no slot; slots livres = 0. */
+export function dustGapStrengths(planets: ReadonlyArray<{ orbitRadius: number; appear: number }>, out: Float32Array = new Float32Array(DUST_GAP_SLOTS)): Float32Array {
+  out.fill(0);
+  for (const p of planets) {
+    const k = gapSlotOf(p.orbitRadius);
+    if (k < 0 || k >= DUST_GAP_SLOTS) continue;
+    out[k] = Math.max(out[k] as number, Math.min(1, Math.max(0, p.appear)));
+  }
+  return out;
+}
+
+/** Limite externo da poeira: o raio central do cinturão (se houver) ou a última órbita + folga. */
+export function dustOuterRadius(maxOrbitSlot: number | null, beltR: number | null): number {
+  if (beltR !== null) return beltR;
+  return (maxOrbitSlot === null || maxOrbitSlot < 0 ? FIRST_ORBIT : orbitRadius(maxOrbitSlot)) + ORBIT_GAP * 1.5;
+}
+
+// ---------------------------------------------------------------- cometas (sessões abertas)
+
+export const COMET_MAX_INCLINATION = (7 * Math.PI) / 180;
+/** Arco da cauda (rad): ~70°. */
+export const COMET_TAIL_ARC = (70 * Math.PI) / 180;
+/** Folga entre a borda do sistema (cinturão incluído) e a órbita mais interna de cometa. */
+export const COMET_MARGIN = 14;
+export const COMET_SPREAD = 30;
+/** Velocidade angular (rad/s) do cometa de sessão ativa e de sessão ociosa. */
+export const COMET_SPEED_ACTIVE = 0.05;
+export const COMET_SPEED_IDLE = 0.012;
+
+export type CometOrbit = {
+  radius: number;
+  inclination: number;
+  node: number;
+  /** Ângulo inicial (rad). */
+  phase: number;
+  /** +1 ou -1 */
+  direction: 1 | -1;
+};
+
+/** Órbita circular do cometa, determinística pelo id da sessão (fnv1a32) e pela borda do sistema. */
+export function cometOrbit(sessionId: string, systemOuter: number): CometOrbit {
+  const rng = mulberry32(fnv1a32(sessionId));
+  return {
+    radius: systemOuter + COMET_MARGIN + rng() * COMET_SPREAD,
+    inclination: (rng() * 2 - 1) * COMET_MAX_INCLINATION,
+    node: rng() * Math.PI * 2,
+    phase: rng() * Math.PI * 2,
+    direction: rng() < 0.5 ? -1 : 1,
+  };
 }

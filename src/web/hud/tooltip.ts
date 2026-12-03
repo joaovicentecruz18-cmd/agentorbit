@@ -1,9 +1,9 @@
-// Tooltip do hover na cena (planeta, lua, buraco negro).
+// Tooltip do hover na cena (planeta, lua, cometa, buraco negro).
 import type { HoverTarget } from '../scene/types.ts';
 import type { Store } from '../state/store.ts';
 import { h } from './dom.ts';
 import { currentAction, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { beltTooltip, openSessions } from './selectors.ts';
+import { beltTooltip, openSessions, sessionTooltip } from './selectors.ts';
 
 export type Tooltip = {
   el: HTMLElement;
@@ -60,6 +60,17 @@ export function createTooltip(store: Store): Tooltip {
         line('Descrição', t.description ?? 'sem descrição'),
         line('Situação', t.status === 'running' ? currentAction(t) : TASK_STATUS_LABEL[t.status]),
         line('Duração', formatDuration(dur)),
+      ];
+    }
+    if (target.kind === 'session') {
+      const t = sessionTooltip(store, target.sessionId, now);
+      if (!t) return null;
+      return [
+        h('div', { cls: 'tt-title', text: t.title }),
+        line('Projeto', t.project),
+        h('div', { cls: 'tt-note', text: t.started }),
+        h('div', { cls: 'tt-note', text: t.lastEvent }),
+        line('Situação', t.state),
       ];
     }
     return [

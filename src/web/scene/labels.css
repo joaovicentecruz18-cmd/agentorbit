@@ -1,0 +1,65 @@
+/* Rótulos CSS2D da cena (planetas, luas, cinturão, cometas): texto claro com sombra leve, sem caixa.
+   Dono: cena-3d. Cores: variáveis de style.css. */
+.label {
+  font-size: 11px;
+  line-height: 1.15;
+  color: var(--fg);
+  white-space: nowrap;
+  pointer-events: none;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 10px rgba(0, 0, 0, 0.7);
+}
+.label.planet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  margin-top: -8px;
+}
+.label.planet .name {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: color 0.4s ease;
+}
+.label.planet .sub {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  opacity: 0.8;
+}
+.label.planet .sub:empty {
+  display: none;
+}
+.label.planet.active .name {
+  color: var(--gold);
+}
+.label.planet.active .sub {
+  color: var(--gold-dim);
+  opacity: 1;
+}
+.label.planet.idle {
+  opacity: 0.7;
+}
+.label.moon {
+  font-size: 10px;
+  color: var(--muted);
+  opacity: 0.9;
+}
+.label.belt {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+  opacity: 0.75;
+}
+.label.overflow {
+  color: var(--gold);
+  font-size: 10px;
+}
+.label.planet.error .name {
+  color: #fca5a5;
+}
+.label.error {
+  color: #fca5a5;
+}

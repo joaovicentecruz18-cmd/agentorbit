@@ -20,6 +20,7 @@ uniform vec2 uPulse[4];    // x: idade 0..1, y: força
 uniform vec2 uImpA[8];     // x: ângulo, y: força
 uniform vec3 uImpC[8];
 varying vec2 vUv;
+uniform float uPhotonRing;  // 0 = sem anel de fótons extra
 
 #define R_INF 14.0
 #define DISK_IN 3.0
@@ -96,8 +97,10 @@ vec4 disk(vec3 p, vec3 vel) {
   float g = sqrt(max(1.0 - 1.0 / r, 0.0));
   float f = clamp(D * g, 0.3, 1.6);
 
-  float Teff = T * uTempScale * f * (0.8 + 0.4 * turb);
-  float lum = 1.6 * uIntensity * pow(T, 2.0) * f * f * f * (0.25 + 1.3 * turb);
+  // Borda interna: faixa estreita mais quente (branco-dourado) e mais luminosa.
+  float hot = exp(-(r - DISK_IN) / 0.55);
+  float Teff = T * uTempScale * f * (0.8 + 0.4 * turb) + 0.22 * hot * uTempScale;
+  float lum = 1.6 * uIntensity * pow(T, 2.0) * f * f * f * (0.25 + 1.3 * turb) * (1.0 + 0.9 * hot);
 
   // Pulsos: brilho global suave + onda que se expande (sem onda em reduced motion).
   float pm = 0.0;
@@ -114,6 +117,7 @@ vec4 disk(vec3 p, vec3 vel) {
   }
   lum *= 1.0 + pm;
   vec3 col = blackbody(Teff + min(pm * 0.12, 0.3)) * lum;
+  col = mix(col, vec3(1.0, 0.9, 0.68) * lum, 0.45 * hot * edge);
 
   // Clarões de impacto de luas.
   vec3 fl = vec3(0.0);
@@ -131,6 +135,8 @@ vec4 disk(vec3 p, vec3 vel) {
 }
 
 void main() {
+  // tamanho angular de um pixel (rad): filtra a poeira ao longe sem derivadas dentro do laço
+  float pixAng = fwidth(vUv.y) * 2.0 / uProj[1][1];
   vec2 ndc = vUv * 2.0 - 1.0;
   vec4 vp = uInvProj * vec4(ndc, 1.0, 1.0);
   vec3 vd = vp.xyz / vp.w;
@@ -154,9 +160,20 @@ void main() {
 
   vec3 pos = uCamPos + dir * t0;
   vec3 vel = dir;
+
+  // Poeira à frente da esfera (reta da câmera até a entrada): o mesh descarta esses pixels.
+  vec3 front = vec3(0.0);
+  if (abs(dir.y) > 1e-5) {
+    float tp = -uCamPos.y / dir.y;
+    if (tp > 0.0 && tp < t0) {
+      vec3 fp = uCamPos + dir * tp;
+      front = dustEmission(length(fp.xz), atan(fp.z, fp.x), tp * pixAng / max(abs(dir.y), 0.2));
+    }
+  }
   vec3 hv = cross(pos, vel);
   float h2 = dot(hv, hv);
-  vec3 acc = vec3(0.0);
+  vec3 acc = front;
+  vec3 ringAcc = vec3(0.0);  // luz do anel de fótons: só conta para raios que escapam
   float trans = 1.0;
   bool captured = false;
   bool escaped = false;
@@ -171,6 +188,11 @@ void main() {
     vel += (-1.5 * h2 / (r2 * r2 * r)) * pos * dt;
     vel = normalize(vel);
     vec3 np = pos + vel * dt;
+    // Anel de fótons: luz que demora perto de r = 1.5 (raios quase críticos) forma um fio nítido.
+    if (uPhotonRing > 0.0) {
+      float dr = (r - 1.5) / 0.1;
+      ringAcc += trans * vec3(1.0, 0.92, 0.74) * (exp(-dr * dr) * dt * 0.9 * uPhotonRing * (0.35 + 0.9 * uIntensity));
+    }
     if (pos.y * np.y < 0.0) {
       vec3 cp = mix(pos, np, pos.y / (pos.y - np.y));
       float cr = length(cp.xz);
@@ -178,12 +200,27 @@ void main() {
         vec4 e = disk(cp, vel);
         acc += trans * e.rgb;
         trans *= 1.0 - e.a;
+      } else if (cr >= DISK_OUT) {
+        // poeira entre 9 e 14: calculada aqui para ser curvada pela lente (o mesh começa em 14)
+        float fw = length(cp - uCamPos) * pixAng / max(abs(vel.y), 0.2);
+        acc += trans * dustEmission(cr, atan(cp.z, cp.x), fw);
       }
     }
     pos = np;
     if (trans < 0.02) break;
   }
   if (!escaped && !captured && dot(pos, pos) < 6.25) captured = true;
+  if (!captured) acc += ringAcc;
+  // Poeira atrás da esfera: segue em linha reta a partir da saída (direção já curvada pela lente)
+  // e soma o cruzamento com y = 0 fora de 14. O mesh da poeira descarta estes pixels.
+  if (escaped && abs(vel.y) > 1e-5) {
+    float tb = -pos.y / vel.y;
+    if (tb > 0.0) {
+      vec3 bp = pos + vel * tb;
+      float br = length(bp.xz);
+      if (br >= R_INF) acc += trans * dustEmission(br, atan(bp.z, bp.x), length(bp - uCamPos) * pixAng / max(abs(vel.y), 0.2));
+    }
+  }
 
   vec3 bg = vec3(0.0);
   if (!captured && trans > 0.02) {

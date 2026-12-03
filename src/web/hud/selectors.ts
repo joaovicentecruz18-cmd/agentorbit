@@ -3,6 +3,7 @@
 import type { AgentStatus } from '../../core/state-machine.ts';
 import type { AgentView, FeedEvent, SessionView, TaskView } from '../../shared/protocol.ts';
 import type { Store } from '../state/store.ts';
+import { formatAgo } from './format.ts';
 
 export const HISTORY_LIMIT = 50;
 export const FEED_VIEW_LIMIT = 60;
@@ -121,4 +122,33 @@ export function feedRows(store: Store, limit = FEED_VIEW_LIMIT): FeedEvent[] {
 /** Sessões abertas agora (para o tooltip do buraco negro). */
 export function openSessions(store: Store, localNow: number): number {
   return sessionRows(store, localNow).filter((s) => s.state === 'ativa').length;
+}
+
+export type SessionTooltip = { title: string; project: string; started: string; lastEvent: string; state: 'ativa' | 'ociosa' };
+
+function sinceText(ts: number, now: number, verb: string): string {
+  const ago = formatAgo(ts, now);
+  return ago === 'agora' ? `${verb} agora` : `${verb} ${ago}`;
+}
+
+/** Texto do tooltip de um cometa (sessão aberta); null se a sessão sumiu ou foi encerrada. */
+export function sessionTooltip(store: Store, id: string, localNow: number): SessionTooltip | null {
+  const s = store.sessions.get(id);
+  if (!s || s.endedAt !== null) return null;
+  const now = localNow + store.clockOffset;
+  return {
+    title: 'Sessão do Claude Code',
+    project: s.project ?? 'projeto desconhecido',
+    started: sinceText(s.startedAt, now, 'começou'),
+    lastEvent: sinceText(s.lastEventAt, now, 'último evento'),
+    state: now - s.lastEventAt < store.config.idleAfterMs ? 'ativa' : 'ociosa',
+  };
+}
+
+/** Linha de estado do cabeçalho; só dados reais (conexão e eventos/min). */
+export function headerStatus(store: Store): string {
+  if (store.connection === 'connecting') return 'conectando…';
+  if (store.connection === 'reconnecting') return 'reconectando…';
+  const n = Math.round(store.eventsPerMin);
+  return `ao vivo · ${n} ${n === 1 ? 'evento' : 'eventos'}/min`;
 }

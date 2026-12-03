@@ -113,13 +113,6 @@ export class BeltView {
     for (let i = 0; i < MAX_LABELS; i++) {
       const el = document.createElement('div');
       el.className = 'label belt';
-      // estilo próprio: menor e mais fraco que o dos planetas
-      el.style.fontSize = '10px';
-      el.style.fontWeight = '400';
-      el.style.padding = '1px 4px';
-      el.style.background = 'rgba(8, 8, 16, 0.35)';
-      el.style.borderColor = 'transparent';
-      el.style.transform = 'translateY(-10px)';
       const obj = new CSS2DObject(el);
       obj.visible = false;
       this.group.add(obj);

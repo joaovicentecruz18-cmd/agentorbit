@@ -18,6 +18,8 @@ type Flight = {
   live: THREE.Vector3 | null;
 };
 
+const ZOOM_S = 0.35;
+
 export class CameraRig {
   readonly controls: OrbitControls;
   /** O usuário já mexeu na câmera (impede o reenquadramento automático). */
@@ -34,9 +36,12 @@ export class CameraRig {
   private readonly tmpTarget = new THREE.Vector3();
   private readonly tmpOffset = new THREE.Vector3();
   private reduced: boolean;
+  /** Zoom animado: distância ao alvo de `from` até `to` em `dur` s. */
+  private zoom: { t: number; dur: number; from: number; to: number } | null = null;
   private readonly onStart = (): void => {
     this.userMoved = true;
     this.flight = null; // arrastar interrompe o voo; o acompanhamento continua
+    this.zoom = null;
   };
 
   constructor(camera: THREE.PerspectiveCamera, dom: HTMLElement, reducedMotion: boolean) {
@@ -81,6 +86,15 @@ export class CameraRig {
     if (instant) this.finish();
   }
 
+  /** Aproxima (factor < 1) ou afasta (factor > 1) em relação ao alvo, com animação curta. */
+  zoomBy(factor: number): void {
+    if (!(factor > 0) || !Number.isFinite(factor)) return;
+    this.userMoved = true;
+    const cur = this.zoom ? this.zoom.to : this.camera.position.distanceTo(this.controls.target);
+    const to = THREE.MathUtils.clamp(cur * factor, this.controls.minDistance, this.controls.maxDistance);
+    this.zoom = { t: 0, dur: this.reduced ? 0.12 : ZOOM_S, from: this.camera.position.distanceTo(this.controls.target), to };
+  }
+
   /** Para de acompanhar (ex.: planeta removido). */
   release(pos: THREE.Vector3): void {
     if (this.follow === pos) this.follow = null;
@@ -88,6 +102,7 @@ export class CameraRig {
   }
 
   private begin(live: THREE.Vector3 | null): void {
+    this.zoom = null;
     this.follow = null;
     this.fromTarget.copy(this.controls.target);
     this.fromOffset.copy(this.camera.position).sub(this.controls.target);
@@ -128,6 +143,15 @@ export class CameraRig {
       this.camera.position.add(this.tmpTarget);
       this.controls.target.add(this.tmpTarget);
       this.followLast.copy(this.follow);
+    }
+    const z = this.zoom;
+    if (z) {
+      z.t += dt;
+      const k = Math.min(1, z.t / z.dur);
+      const e = 1 - (1 - k) ** 3;
+      this.tmpOffset.copy(this.camera.position).sub(this.controls.target);
+      if (this.tmpOffset.lengthSq() > 1e-9) this.camera.position.copy(this.controls.target).add(this.tmpOffset.setLength(z.from + (z.to - z.from) * e));
+      if (k >= 1) this.zoom = null;
     }
     this.controls.update();
     // nunca entra no horizonte do buraco negro

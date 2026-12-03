@@ -8,8 +8,12 @@ import type { Prefs } from './prefs.ts';
 export interface SceneControls {
   /** Voo da câmera até o planeta do agente. */
   focusAgent(name: string): void;
-  /** Hover na cena (planeta, lua, buraco negro ou nada). Devolve a função para cancelar. */
+  /** Hover na cena (planeta, lua, cometa, buraco negro ou nada). Devolve a função para cancelar. */
   onHover(cb: (target: HoverTarget | null, clientX: number, clientY: number) => void): () => void;
+  /** Voo até a visão geral (mesmo que Esc). */
+  overview(): void;
+  /** Aproxima (factor < 1) ou afasta (factor > 1) a câmera em relação ao alvo atual, com animação curta. */
+  zoomBy(factor: number): void;
 }
 
 export type HudOptions = {
@@ -29,8 +33,14 @@ export type HudOptions = {
   onPrefsChange(next: Prefs): void;
   /** POST /api/config (modo estrito, ociosidade). Rejeita com Error(mensagem em pt-BR). */
   postConfig(patch: ConfigPatch): Promise<ConfigResponse>;
+  /** Pausa ou retoma a animação (mesmo efeito da tecla espaço). */
+  setPaused(paused: boolean): void;
+  /** Estado atual da pausa. */
+  isPaused(): boolean;
 };
 
 export type Hud = {
+  /** main.ts avisa quando a pausa muda por atalho de teclado (o botão da barra acompanha). */
+  pausedChanged(paused: boolean): void;
   dispose(): void;
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentView, FeedEvent, ServerMessage, Snapshot, TaskView } from '../src/shared/protocol.ts';
-import { FEED_LIMIT, FINISHED_TASK_LIMIT, Store, type StoreEvent } from '../src/web/state/store.ts';
+import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot, TaskView } from '../src/shared/protocol.ts';
+import { FEED_LIMIT, FINISHED_TASK_LIMIT, LIVE_SESSION_MS, Store, type StoreEvent } from '../src/web/state/store.ts';
 
 const NOW = 2_000_000;
 
@@ -118,6 +118,25 @@ describe('Store', () => {
     if (old.type === 'hello') delete (old.snapshot as Partial<Snapshot>).catalog;
     s.apply(old, NOW);
     expect(s.beltAgents()).toEqual([]);
+  });
+
+  it('liveSessions: abertas e recentes, pelo filtro de projeto, ordem de início', () => {
+    const sess = (id: string, extra: Partial<SessionView> = {}): SessionView => ({
+      id, project: 'proj', model: null, startedAt: NOW - 5000, endedAt: null, endReason: null, lastEventAt: NOW, ...extra,
+    });
+    const s = new Store();
+    s.apply(hello({
+      sessions: [
+        sess('b', { startedAt: NOW - 1000 }),
+        sess('a', { startedAt: NOW - 9000, project: 'outro' }),
+        sess('fechada', { endedAt: NOW - 10 }),
+        sess('parada', { lastEventAt: NOW - LIVE_SESSION_MS - 1 }),
+      ],
+    }), NOW);
+    expect(s.liveSessions(NOW).map((x) => x.id)).toEqual(['a', 'b']);
+    s.setProjectFilter('proj');
+    expect(s.liveSessions(NOW).map((x) => x.id)).toEqual(['b']);
+    expect(s.liveSessions(NOW + LIVE_SESSION_MS + 1)).toEqual([]);
   });
 
   it('projeto novo entra na lista ordenada, sem repetir', () => {

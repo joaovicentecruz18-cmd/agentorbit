@@ -17,7 +17,17 @@ import {
   beltBodyRadius,
   beltPosition,
   beltRadius,
+  COMET_MARGIN,
+  COMET_MAX_INCLINATION,
+  COMET_SPREAD,
+  DUST_GAP_SLOTS,
+  FIRST_ORBIT,
   beltRotation,
+  cometOrbit,
+  dustGapRadii,
+  dustGapStrengths,
+  dustOuterRadius,
+  gapSlotOf,
   moonOrbit,
   moonOrbitRadius,
   orbitPosition,
@@ -240,5 +250,66 @@ describe('cinturão externo', () => {
     expect(beltRotation(0)).toBe(0);
     expect(beltRotation(BELT_PERIOD)).toBeCloseTo(Math.PI * 2, 12);
     expect(beltRotation(150)).toBeCloseTo(Math.PI / 2, 12);
+  });
+});
+
+describe('poeira: lacunas e limite externo', () => {
+  it('o raio da lacuna é o raio da órbita do slot', () => {
+    expect(dustGapRadii([0, 2, 1])).toEqual([orbitRadius(0), orbitRadius(1), orbitRadius(2)]);
+    expect(dustGapRadii([1, 1, 1])).toEqual([orbitRadius(1)]);
+  });
+
+  it('ignora slots inválidos ou além do limite do shader', () => {
+    expect(dustGapRadii([-1, DUST_GAP_SLOTS, 1.5, 3])).toEqual([orbitRadius(3)]);
+  });
+
+  it('gapSlotOf inverte orbitRadius', () => {
+    for (let k = 0; k < DUST_GAP_SLOTS; k++) expect(gapSlotOf(orbitRadius(k))).toBe(k);
+  });
+
+  it('a força da lacuna acompanha o fade de entrada do planeta, por slot', () => {
+    const out = dustGapStrengths([
+      { orbitRadius: orbitRadius(0), appear: 1 },
+      { orbitRadius: orbitRadius(2), appear: 0.4 },
+      { orbitRadius: orbitRadius(40), appear: 1 },
+    ]);
+    expect(out.length).toBe(DUST_GAP_SLOTS);
+    expect(out[0]).toBe(1);
+    expect(out[1]).toBe(0);
+    expect(out[2]).toBeCloseTo(0.4, 6);
+  });
+
+  it('o limite externo é o cinturão quando há; senão a última órbita com folga', () => {
+    expect(dustOuterRadius(2, 70)).toBe(70);
+    expect(dustOuterRadius(2, null)).toBeGreaterThan(orbitRadius(2));
+    expect(dustOuterRadius(null, null)).toBeGreaterThan(FIRST_ORBIT);
+  });
+});
+
+describe('cometOrbit', () => {
+  it('é determinístico pelo id da sessão', () => {
+    expect(cometOrbit('sessao-1', 60)).toEqual(cometOrbit('sessao-1', 60));
+    expect(cometOrbit('sessao-1', 60)).not.toEqual(cometOrbit('sessao-2', 60));
+  });
+
+  it('fica fora do sistema, com inclinação limitada e sentido ±1', () => {
+    const seen = new Set<number>();
+    for (let i = 0; i < 200; i++) {
+      const o = cometOrbit(`s${i}`, 60);
+      expect(o.radius).toBeGreaterThanOrEqual(60 + COMET_MARGIN);
+      expect(o.radius).toBeLessThan(60 + COMET_MARGIN + COMET_SPREAD);
+      expect(Math.abs(o.inclination)).toBeLessThanOrEqual(COMET_MAX_INCLINATION);
+      expect(o.node).toBeGreaterThanOrEqual(0);
+      expect(o.node).toBeLessThan(Math.PI * 2);
+      seen.add(o.direction);
+    }
+    expect([...seen].sort()).toEqual([-1, 1]);
+  });
+
+  it('o raio acompanha a borda do sistema, sem mudar o resto', () => {
+    const a = cometOrbit('x', 40);
+    const b = cometOrbit('x', 80);
+    expect(b.radius - a.radius).toBeCloseTo(40, 9);
+    expect({ ...b, radius: 0 }).toEqual({ ...a, radius: 0 });
   });
 });

@@ -102,6 +102,9 @@ export class PlanetView {
   private readonly atmoMat: THREE.ShaderMaterial;
   private readonly ringMat: THREE.ShaderMaterial | null = null;
   private readonly lineMat: THREE.LineBasicMaterial;
+  /** Segunda linha do rótulo (menor e apagada). */
+  private readonly subEl: HTMLSpanElement;
+  private subText = '';
   private readonly label: CSS2DObject;
   private readonly overflowLabel: CSS2DObject;
   private theta: number;
@@ -205,9 +208,10 @@ export class PlanetView {
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
     this.lineMat = new THREE.LineBasicMaterial({
-      color: c2.clone().lerp(new THREE.Color(1, 1, 1), 0.3),
+      // tom dourado discreto, bem fino (1 px) e fraco
+      color: c2.clone().lerp(new THREE.Color(1, 1, 1), 0.3).lerp(new THREE.Color(0xe6b566), 0.55),
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.06,
       depthWrite: false,
     });
     this.orbitLine = new THREE.LineLoop(lineGeo, this.lineMat);
@@ -218,7 +222,12 @@ export class PlanetView {
     // Rótulos (textContent: nomes vêm de dados).
     const el = document.createElement('div');
     el.className = 'label planet';
-    el.textContent = agent.name;
+    const nameEl = document.createElement('span');
+    nameEl.className = 'name';
+    nameEl.textContent = agent.name;
+    this.subEl = document.createElement('span');
+    this.subEl.className = 'sub';
+    el.append(nameEl, this.subEl);
     this.label = new CSS2DObject(el);
     this.label.position.set(0, p.radius * 1.5 + 0.25, 0);
     this.root.add(this.label);
@@ -249,6 +258,13 @@ export class PlanetView {
   applyGeometry(spheres: SphereSet): void {
     this.body.geometry = spheres.planet;
     this.atmosphere.geometry = spheres.planet;
+  }
+
+  /** Texto da segunda linha do rótulo ("2 em execução", "ocioso · Sonnet"); só mexe no DOM se mudou. */
+  setSubtitle(text: string): void {
+    if (text === this.subText) return;
+    this.subText = text;
+    this.subEl.textContent = text;
   }
 
   /** Rótulo "+N" das luas que não cabem nas 8 órbitas. */
@@ -314,14 +330,15 @@ export class PlanetView {
       ru.uAlpha!.value = a;
       ru.uBright!.value = this.bright;
     }
-    this.lineMat.opacity = (0.07 + 0.13 * Math.min(1, Math.max(0, (this.bright - 0.45) / 0.55))) * lineK;
+    this.lineMat.opacity = (0.05 + 0.11 * Math.min(1, Math.max(0, (this.bright - 0.45) / 0.55))) * lineK;
 
     // Rótulo: só mexe no DOM quando o estado muda.
     const ls = status === 'error' ? 'error' : status === 'idle' ? 'idle' : 'on';
     if (ls !== this.labelState) {
       this.labelState = ls;
       this.label.element.classList.toggle('error', ls === 'error');
-      this.label.element.style.opacity = ls === 'idle' ? '0.6' : '';
+      this.label.element.classList.toggle('active', ls === 'on');
+      this.label.element.classList.toggle('idle', ls === 'idle');
     }
   }
 

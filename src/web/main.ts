@@ -101,11 +101,22 @@ store.subscribe((e) => {
 });
 refreshOverlay();
 
-createHud({ root: $('hud'), store, world, scene: system, prefs: { ...prefs }, onPrefsChange: applyPrefs, postConfig });
+const hud = createHud({
+  root: $('hud'),
+  store,
+  world,
+  scene: system,
+  prefs: { ...prefs },
+  onPrefsChange: applyPrefs,
+  postConfig,
+  setPaused: (p) => setPaused(p),
+  isPaused: () => world.paused,
+});
 
 function setPaused(p: boolean): void {
   world.setPaused(p);
   ui.paused.hidden = !p;
+  hud.pausedChanged(p);
 }
 
 addEventListener('keydown', (ev) => {

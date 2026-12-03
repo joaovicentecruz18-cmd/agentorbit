@@ -33,6 +33,8 @@ export const FEED_LIMIT = 200;
 export const FINISHED_TASK_LIMIT = 300;
 /** Constante de tempo da média móvel da atividade (ms). */
 export const ACTIVITY_TAU_MS = 5000;
+/** Sessão sem evento há mais que isso deixa de ser cometa (ms). */
+export const LIVE_SESSION_MS = 30 * 60_000;
 
 const DEFAULT_CONFIG: ClientConfig = { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 };
 
@@ -141,6 +143,21 @@ export class Store {
    */
   beltAgents(): CatalogEntry[] {
     return [...this.catalog.values()].filter((c) => !this.agents.has(c.name)).sort((a, b) => a.beltSlot - b.beltSlot);
+  }
+
+  /**
+   * Sessões abertas (cometas): sem SessionEnd e com evento nos últimos LIVE_SESSION_MS (uma sessão
+   * que caiu sem SessionEnd some sozinha). Respeita o filtro de projeto. Ordem estável: início.
+   */
+  liveSessions(localNow: number = Date.now(), windowMs: number = LIVE_SESSION_MS): SessionView[] {
+    const now = localNow + this.clockOffset;
+    const out: SessionView[] = [];
+    for (const s of this.sessions.values()) {
+      if (s.endedAt !== null || now - s.lastEventAt > windowMs) continue;
+      if (this.projectFilter !== null && s.project !== this.projectFilter) continue;
+      out.push(s);
+    }
+    return out.sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
   }
 
   /** Planetas na ordem das órbitas (slot). */

@@ -2,11 +2,13 @@
 // Só mostra o que vem do store (estado/stream do servidor ou --simulate).
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import type { AgentView, TaskView } from '../../shared/protocol.ts';
+import type { AgentView, SessionView, TaskView } from '../../shared/protocol.ts';
 import type { Store, StoreEvent, TaskChange } from '../state/store.ts';
 import { BeltView } from './belt.ts';
 import { CameraRig } from './camera.ts';
-import { BELT_HALF_WIDTH, FIRST_ORBIT, MAX_MOONS, beltRadius, planetExtent, visibleMoons } from './layout.ts';
+import { CometSystem } from './comets.ts';
+import { DustView, dustUniforms } from './dust.ts';
+import { BELT_HALF_WIDTH, FIRST_ORBIT, MAX_MOONS, beltRadius, dustGapStrengths, dustOuterRadius, planetExtent, visibleMoons } from './layout.ts';
 import { MoonView, type MoonEnd } from './moon.ts';
 import { createSharedUniforms, PlanetView, SphereSet, type SharedUniforms } from './planet.ts';
 import type { QualitySettings } from './quality.ts';
@@ -19,6 +21,13 @@ const SHADOW_R = 2.9;
 /** Voo do planeta que sai do cinturão até a órbita (s). */
 /** Largura coberta pelo painel esquerdo (~300) e pelo feed à direita (~320). */
 const SIDE_PANELS_PX = 640;
+/** Elevação da câmera na visão geral (graus): alta o bastante para os anéis lerem como concêntricos. */
+const OVERVIEW_ELEVATION_DEG = 40;
+/** Reconferência dos cometas (a regra de sessão aberta depende do tempo) e limite quando há eventos. */
+const COMET_RECHECK_MS = 5000;
+const COMET_MIN_GAP_MS = 250;
+/** Atualização da segunda linha dos rótulos. */
+const SUBTITLE_MS = 500;
 const LAUNCH_S = 2;
 const LAUNCH_S_REDUCED = 0.6;
 
@@ -33,6 +42,14 @@ export class OrbitSystem implements SceneModule {
   private currentLevel: string;
   private readonly rig: CameraRig;
   private readonly belt: BeltView;
+  private readonly dust = new DustView();
+  private readonly comets = new CometSystem();
+  private dustPlaced = false;
+  private cometsDirty = true;
+  private cometsAt = -Infinity;
+  private subtitleAt = -Infinity;
+  private readonly gapStrengths = new Float32Array(dustUniforms.uGap.value.length);
+  private readonly drawSize = new THREE.Vector2();
   /** Posição viva do corpo do cinturão que a câmera acompanha. */
   private readonly beltFollow = new THREE.Vector3();
   private beltFollowName: string | null = null;
@@ -72,7 +89,7 @@ export class OrbitSystem implements SceneModule {
 
     this.rig = new CameraRig(world.camera, world.canvas, this.reducedMotion);
     this.belt = new BeltView(this.shared, this.spheres, { occluded: (pt) => this.behindShadow(pt, world.camera.position) });
-    world.scene.add(this.belt.group);
+    world.scene.add(this.belt.group, this.comets.group);
 
     const dom = this.labelRenderer.domElement;
     dom.style.position = 'absolute';
@@ -128,6 +145,11 @@ export class OrbitSystem implements SceneModule {
     this.overviewNow(false);
   }
 
+  /** Aproxima (factor < 1) ou afasta (factor > 1) a câmera, com animação curta. */
+  zoomBy(factor: number): void {
+    this.rig.zoomBy(factor);
+  }
+
   setLabelsVisible(v: boolean): void {
     this.labelRenderer.domElement.style.display = v ? '' : 'none';
   }
@@ -181,6 +203,13 @@ export class OrbitSystem implements SceneModule {
       }
     }
 
+    this.updateDust(dt);
+    this.updateComets(dt, realDt, frame);
+    if (frame.now - this.subtitleAt >= SUBTITLE_MS) {
+      this.subtitleAt = frame.now;
+      this.updateSubtitles(now);
+    }
+
     this.belt.update(dt, frame.reducedMotion, this.world.camera, this.canvas.clientWidth, this.canvas.clientHeight);
     // o corpo acompanhado gira com o cinturão: atualiza a posição viva antes da câmera
     if (this.beltFollowName !== null && !this.belt.worldOf(this.beltFollowName, this.beltFollow)) this.clearBeltFollow();
@@ -204,6 +233,8 @@ export class OrbitSystem implements SceneModule {
     c.removeEventListener('dblclick', this.onDblClick);
     for (const name of [...this.planets.keys()]) this.removePlanet(name);
     this.belt.dispose();
+    this.dust.dispose();
+    this.comets.dispose();
     this.rig.dispose();
     this.spheres.dispose();
     this.labelRenderer.domElement.remove();
@@ -219,15 +250,18 @@ export class OrbitSystem implements SceneModule {
   private onStore(e: StoreEvent): void {
     if (this.disposed) return;
     if (e.type === 'reset') {
+      this.cometsDirty = true;
       this.syncAll(true);
     } else if (e.type === 'catalog') {
       this.refreshBelt(false);
       if (!this.rig.userMoved && !this.rig.following) this.overviewNow(!this.framed);
     } else if (e.type === 'event') {
+      this.cometsDirty = true;
       this.applyChanges(e.agents, e.tasks, !e.replay, e.newAgents);
     } else if (e.type === 'update') {
       this.applyChanges(e.agents, e.tasks, true, []);
     } else if (e.type === 'filter') {
+      this.cometsDirty = true;
       // filtro de projeto: luas de outros projetos saem e as do projeto entram, sem animação
       for (const name of this.planets.keys()) this.syncMoons(name, true);
     }
@@ -354,26 +388,34 @@ export class OrbitSystem implements SceneModule {
 
   // ---------------------------------------------------------------- câmera
 
-  private overviewNow(instant: boolean): void {
-    this.clearBeltFollow();
+  /** Borda do sistema (planetas + cinturão): enquadra a visão geral e define onde começam os cometas. */
+  private systemOuter(): number {
     let maxR = FIRST_ORBIT;
     for (const p of this.planets.values()) maxR = Math.max(maxR, p.params.orbitRadius + p.params.radius * 2);
     if (this.belt.count > 0) maxR = Math.max(maxR, this.belt.targetRadius + BELT_HALF_WIDTH + 1);
+    return maxR;
+  }
+
+  private overviewNow(instant: boolean): void {
+    this.clearBeltFollow();
+    // os cometas NÃO entram no enquadramento: as órbitas podem passar das bordas da tela
+    const maxR = this.systemOuter();
     const cam = this.world.camera;
     const tanV = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
     const aspect = cam.aspect || 1;
-    let dist = ((maxR + 4) / (tanV * Math.min(1, aspect))) * 0.85;
+    const elev = THREE.MathUtils.degToRad(OVERVIEW_ELEVATION_DEG);
+    let dist = ((maxR + 3) / (tanV * Math.min(1, aspect))) * 0.7;
     if (this.belt.count > 0) {
       // com o cinturão: cabe inteiro na faixa livre entre o painel esquerdo e o feed à direita
       const w = this.canvas.clientWidth || 1280;
       const free = THREE.MathUtils.clamp((w - SIDE_PANELS_PX) / w, 0.45, 1);
-      const distH = (maxR * 1.22) / (tanV * aspect * free);
-      const distV = (maxR * 0.8) / tanV; // a elipse vista de ~30° ocupa ~metade da altura
+      const distH = (maxR * 1.08) / (tanV * aspect * free);
+      const distV = (maxR * 0.78) / tanV; // vista de ~40°, a elipse ocupa ~0.64 × raio de cada lado
       dist = Math.max(dist, distH, distV);
     }
     dist = Math.min(590, dist);
     this.tmpA.set(0, 0, 0);
-    this.tmpB.set(0, 0.5, 0.86).multiplyScalar(dist);
+    this.tmpB.set(0, Math.sin(elev), Math.cos(elev)).multiplyScalar(dist);
     this.rig.flyToFixed(this.tmpA, this.tmpB, instant);
     if (this.planets.size > 0 || this.store.ready) this.framed = true;
   }
@@ -418,7 +460,7 @@ export class OrbitSystem implements SceneModule {
   }
 
   /** Raio contra esferas de planetas/luas (com tolerância mínima em pixels) e o buraco negro. */
-  private pick(): { planet: PlanetView | null; moon: MoonView | null; belt: string | null; blackHole: boolean } {
+  private pick(): { planet: PlanetView | null; moon: MoonView | null; belt: string | null; comet: string | null; blackHole: boolean } {
     const ray = this.raycaster.ray;
     let bestT = Infinity;
     let planet: PlanetView | null = null;
@@ -443,19 +485,30 @@ export class OrbitSystem implements SceneModule {
         }
       }
     }
+    let comet: string | null = null;
+    for (const h of this.comets.heads()) {
+      const t = this.hitT(h.position, Math.max(1, ray.origin.distanceTo(h.position) * 0.014));
+      if (t < bestT) {
+        bestT = t;
+        comet = h.id;
+        planet = null;
+        moon = null;
+      }
+    }
     let belt: string | null = null;
     const bh = this.belt.pick(ray, (pt) => this.behindShadow(pt, ray.origin));
     if (bh && bh.t < bestT) {
       belt = bh.name;
       planet = null;
       moon = null;
+      comet = null;
     }
     let blackHole = false;
-    if (!planet && !belt) {
+    if (!planet && !belt && !comet) {
       ray.closestPointToPoint(this.tmpA.set(0, 0, 0), this.tmpB);
       blackHole = this.tmpB.length() < BLACK_HOLE_PICK_R;
     }
-    return { planet, moon, belt, blackHole };
+    return { planet, moon, belt, comet, blackHole };
   }
 
   /**
@@ -493,10 +546,59 @@ export class OrbitSystem implements SceneModule {
     const hit = this.pick();
     let target: HoverTarget | null = null;
     if (hit.belt) target = { kind: 'belt', agent: hit.belt };
+    else if (hit.comet) target = { kind: 'session', sessionId: hit.comet };
     else if (hit.moon) target = { kind: 'moon', taskId: hit.moon.taskId };
     else if (hit.planet) target = { kind: 'planet', agent: hit.planet.name };
     else if (hit.blackHole) target = { kind: 'blackhole' };
     for (const cb of this.hoverCbs) cb(target, this.hoverX, this.hoverY);
+  }
+
+  // ---------------------------------------------------------------- poeira, cometas, rótulos
+
+  /** Lacunas por slot de órbita (com o fade de entrada do planeta) e limite externo da poeira. */
+  private updateDust(dt: number): void {
+    let maxSlot: number | null = null;
+    const list: Array<{ orbitRadius: number; appear: number }> = [];
+    for (const p of this.planets.values()) {
+      list.push({ orbitRadius: p.params.orbitRadius, appear: p.appear });
+      const slot = this.store.agents.get(p.name)?.orbitSlot;
+      if (slot !== undefined && (maxSlot === null || slot > maxSlot)) maxSlot = slot;
+    }
+    dustGapStrengths(list, this.gapStrengths);
+    (dustUniforms.uGap.value as Float32Array).set(this.gapStrengths);
+    this.dust.setOuter(dustOuterRadius(maxSlot, this.belt.count > 0 ? this.belt.targetRadius : null));
+    this.dust.update(dt, !this.dustPlaced);
+    this.dustPlaced = true;
+  }
+
+  private updateComets(dt: number, realDt: number, frame: FrameInfo): void {
+    const outer = this.systemOuter();
+    const due = frame.now - this.cometsAt >= COMET_RECHECK_MS || (this.cometsDirty && frame.now - this.cometsAt >= COMET_MIN_GAP_MS);
+    if (due && this.store.ready) {
+      this.cometsAt = frame.now;
+      this.cometsDirty = false;
+      const now = Date.now() + this.store.clockOffset;
+      const idle = this.store.config.idleAfterMs;
+      this.comets.setSessions(this.store.liveSessions(), (s: SessionView) => now - s.lastEventAt < idle, outer);
+    }
+    const speed = frame.reducedMotion ? 0.3 : 1;
+    this.world.renderer.getDrawingBufferSize(this.drawSize);
+    this.comets.update(dt, realDt, outer, speed, this.drawSize, this.world.renderer.getPixelRatio(), this.world.camera.position);
+  }
+
+  /** Segunda linha do rótulo: "N em execução" ou "ocioso · Modelo". */
+  private updateSubtitles(now: number): void {
+    for (const p of this.planets.values()) {
+      const n = this.store.runningTasks(p.name).length;
+      const status = this.store.agentStatus(p.name, now);
+      const model = this.store.agents.get(p.name)?.model;
+      const modelName = model === 'haiku' ? 'Haiku' : model === 'sonnet' ? 'Sonnet' : model === 'opus' ? 'Opus' : '';
+      let text: string;
+      if (n > 0) text = `${n} em execução`;
+      else if (status === 'error') text = 'com erro';
+      else text = modelName ? `ocioso · ${modelName}` : 'ocioso';
+      p.setSubtitle(text);
+    }
   }
 
   // ---------------------------------------------------------------- rótulos

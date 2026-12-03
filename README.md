@@ -109,7 +109,9 @@ Remove só os hooks do AgentOrbit. Se o arquivo não mudou desde o `install`, el
 ## Usando a interface
 
 - **Clique** num planeta (ou numa lua) para voar até ele; **duplo clique** ou **Esc** volta à visão geral; arraste para girar e use a roda para aproximar.
-- **1–9** focam os planetas, **espaço** pausa, **H** esconde o HUD e **F** mostra o FPS.
+- **1–9** focam os planetas, **espaço** pausa, **H** esconde o HUD e **F** mostra o FPS. A barra embaixo, no centro, faz o mesmo com o mouse: afastar, aproximar, visão geral, pausar e tela cheia.
+- **Cometas:** cada sessão aberta do Claude Code é um cometa numa órbita grande, fora do cinturão. Sessão ativa brilha mais e anda mais rápido. O cometa some quando a sessão termina ou fica 30 min sem eventos. Passe o mouse na cabeça para ver o projeto e há quanto tempo a sessão começou.
+- **Poeira:** os anéis finos em volta do buraco negro são decoração, mas brilham mais com mais atividade, e cada planeta abre uma faixa vazia na sua órbita.
 - **Cinturão externo:** os agentes instalados em `~/.claude/agents` que ainda não rodaram aparecem como planetas pequenos num cinturão além da última órbita, e na aba Agentes em "Disponíveis — nunca usados". Na primeira vez que um deles roda, ele sai do cinturão e ganha órbita própria. Agentes novos ou apagados na pasta aparecem ou somem em até 15 s. Agentes de projeto (`.claude/agents` dentro de um projeto) só aparecem quando rodam.
 - Barra lateral: agentes, sessões e projetos (filtro por projeto), histórico das últimas tarefas e ajustes (qualidade gráfica, nomes na cena, modo estrito, tempo para ocioso).
 - Feed à direita: os eventos ao vivo.

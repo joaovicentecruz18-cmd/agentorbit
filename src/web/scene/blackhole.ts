@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { QualitySettings } from './quality.ts';
 import type { BlackHoleControl, FrameInfo, SceneModule } from './types.ts';
+import { DUST_GLSL, dustUniforms } from './dust.ts';
 import fullscreenVert from './shaders/post.fullscreen.vert.glsl?raw';
 import lensFrag from './shaders/blackhole.lens.frag.glsl?raw';
 
@@ -25,6 +26,7 @@ export class BlackHole implements BlackHoleControl, SceneModule {
   private targetActivity = 0;
   private activity = 0;
   private diskTime = 0;
+  private dustTime = 0;
 
   private readonly pulseAge = new Float32Array(MAX_PULSES);
   private readonly pulseStr = new Float32Array(MAX_PULSES);
@@ -62,11 +64,13 @@ export class BlackHole implements BlackHoleControl, SceneModule {
       uPulse: { value: this.pulseU },
       uImpA: { value: this.impAU },
       uImpC: { value: this.impCU },
+      uPhotonRing: { value: 1 },
+      ...dustUniforms,
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.u,
       vertexShader: fullscreenVert,
-      fragmentShader: lensFrag,
+      fragmentShader: DUST_GLSL + lensFrag,
       depthTest: false,
       depthWrite: false,
       blending: THREE.NoBlending,
@@ -180,6 +184,10 @@ export class BlackHole implements BlackHoleControl, SceneModule {
     this.u.uIntensity!.value = intensity;
     this.u.uTempScale!.value = temp;
     this.u.uWaveOn!.value = rm ? 0 : 1;
+    // Poeira: brilho acompanha a atividade (como o disco); gira devagar (mais devagar ainda em reduced motion).
+    this.dustTime += dt * (rm ? 0.25 : 1);
+    dustUniforms.uDustT.value = this.dustTime;
+    dustUniforms.uDustGain.value = (0.55 + 0.45 * a) * (1 + 0.3 * Math.min(pulseGlow, 1));
 
     const glow = Math.min(pulseGlow, 1.5);
     this.diskLight.color.copy(EMBER).lerp(HOT, a).lerp(WHITE, Math.min(glow * 0.3, 0.5));
@@ -190,6 +198,8 @@ export class BlackHole implements BlackHoleControl, SceneModule {
     this.u.uSteps!.value = q.lensSteps;
     this.u.uStepScale!.value = 120 / q.lensSteps;
     this.u.uOctaves!.value = q.noiseOctaves;
+    this.u.uPhotonRing!.value = q.photonRing ? 1 : 0;
+    dustUniforms.uDustQ.value = q.dustDetail;
   }
 
   dispose(): void {

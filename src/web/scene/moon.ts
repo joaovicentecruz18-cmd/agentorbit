@@ -9,6 +9,9 @@ import type { SharedUniforms, SphereSet } from './planet.ts';
 import moonFrag from './shaders/moon.frag.glsl?raw';
 import moonVert from './shaders/moon.vert.glsl?raw';
 
+/** Distâncias da câmera (unidades) em que o rótulo da lua está todo visível e some. */
+const LABEL_NEAR = 30;
+const LABEL_FAR = 60;
 const TAU = Math.PI * 2;
 const SPAWN_S = 0.8;
 const SPIRAL_S = 2.5;
@@ -39,6 +42,8 @@ export class MoonView {
   private readonly mesh: THREE.Mesh;
   private readonly material: THREE.ShaderMaterial;
   private readonly label: CSS2DObject;
+  private labelAlpha = 1;
+  private labelOp = '';
   /** Atrás da sombra do buraco negro: rótulo escondido (definido pelo OrbitSystem). */
   occluded = false;
   private readonly orbit: MoonOrbit;
@@ -87,7 +92,7 @@ export class MoonView {
     this.group.add(this.mesh);
 
     const el = document.createElement('div');
-    el.className = 'label';
+    el.className = 'label moon';
     el.textContent = task.project ?? 'sem projeto';
     this.label = new CSS2DObject(el);
     this.label.position.set(0, this.size * 2 + 0.12, 0);
@@ -248,14 +253,24 @@ export class MoonView {
         u.uAlpha!.value = 1 - k;
         if (this.phase === 'dissolve') this.scale = 1 + 0.8 * k;
         else u.uTintAmt!.value = k;
-        this.label.element.style.opacity = String(1 - k);
+        this.labelAlpha = 1 - k;
         if (k >= 1) return true;
       }
     }
 
     this.mesh.scale.setScalar(Math.max(0.0001, this.size * this.scale));
-    // rótulo só perto da câmera (muitas luas = muitos nós DOM)
-    this.label.visible = this.phase !== 'spiral' && !this.occluded && g.distanceToSquared(cameraPos) < 90 * 90;
+    // rótulo só quando a câmera está perto do planeta (visão geral = sem rótulos de lua), com fade
+    const dist = Math.sqrt(g.distanceToSquared(cameraPos));
+    const near = Math.min(1, Math.max(0, (LABEL_FAR - dist) / (LABEL_FAR - LABEL_NEAR)));
+    const fade = near * near * (3 - 2 * near);
+    this.label.visible = this.phase !== 'spiral' && !this.occluded && fade > 0.01;
+    if (this.label.visible) {
+      const op = String(fade * this.labelAlpha);
+      if (op !== this.labelOp) {
+        this.labelOp = op;
+        this.label.element.style.opacity = op;
+      }
+    }
     return false;
   }
 

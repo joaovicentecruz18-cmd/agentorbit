@@ -68,4 +68,6 @@ export type HoverTarget =
   /** Agente instalado que nunca rodou (corpo do cinturão externo). */
   | { kind: 'belt'; agent: string }
   | { kind: 'moon'; taskId: string }
+  /** Sessão aberta do Claude Code (cometa no anel externo). */
+  | { kind: 'session'; sessionId: string }
   | { kind: 'blackhole' };

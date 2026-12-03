@@ -1,14 +1,21 @@
 @import './hud/hud.css';
+@import './scene/labels.css';
 
 :root {
-  --bg: #020205;
-  --fg: #e8e6f0;
-  --muted: #8d8aa3;
+  --bg: #02030a;
+  --fg: #e8ecf5;
+  --muted: #a0abc4;
   --live: #4ade80;
   --warn: #fbbf24;
   --sim: #f97316;
-  --panel: rgba(10, 10, 20, 0.62);
-  --border: rgba(255, 255, 255, 0.08);
+  --panel: rgba(9, 16, 32, 0.78);
+  --border: rgba(140, 170, 220, 0.16);
+  /* Paleta azul-marinho e dourado: contrato entre o HUD e os rótulos da cena (o HUD ajusta os valores, não os nomes). */
+  --gold: #e6b566;
+  --gold-dim: rgba(230, 181, 102, 0.78);
+  --gold-line: rgba(230, 181, 102, 0.28);
+  --navy: rgba(9, 16, 32, 0.82);
+  --navy-line: rgba(140, 170, 220, 0.14);
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   color: var(--fg);
   background: var(--bg);
@@ -40,32 +47,6 @@ body {
   position: fixed;
   inset: 0;
   pointer-events: none;
-}
-
-/* Rótulos CSS2D das luas e planetas */
-.label {
-  font-size: 11px;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(8, 8, 16, 0.55);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translateY(-14px);
-}
-.label.planet {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.label.overflow {
-  color: var(--warn);
-}
-.label.error {
-  color: #fca5a5;
-  border-color: rgba(248, 113, 113, 0.4);
 }
 
 #overlay {
@@ -106,7 +87,9 @@ body {
   border-radius: 999px;
   background: var(--panel);
   border: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   backdrop-filter: blur(6px);
 }
 #connection .dot {
@@ -129,11 +112,12 @@ body {
   right: 12px;
   bottom: 12px;
   padding: 4px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--panel);
   border: 1px solid var(--border);
-  font: 11px/1.3 ui-monospace, Consolas, monospace;
-  color: var(--muted);
+  font: 11px/1.3 ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-dim);
   white-space: pre;
 }
 
@@ -144,7 +128,7 @@ body {
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 16px;
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--panel);
   border: 1px solid var(--border);
   font-size: 14px;
@@ -154,7 +138,10 @@ body {
   bottom: 18%;
 }
 #paused {
-  bottom: 24px;
+  bottom: 72px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--gold);
 }
 #webgl-error {
   top: 40%;

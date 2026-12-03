@@ -1,4 +1,5 @@
 // HUD 2D do AgentOrbit: barra lateral, feed de atividades e tooltip. DOM puro.
+import { createControls } from './controls.ts';
 import { createFeed } from './feed.ts';
 import type { Prefs } from './prefs.ts';
 import { createSidebar } from './sidebar.ts';
@@ -37,7 +38,8 @@ export function createHud(opts: HudOptions): Hud {
   };
   narrow.addEventListener('change', onNarrowChange);
   const tooltip = createTooltip(store);
-  root.append(sidebar.el, feed.el, tooltip.el);
+  const controls = createControls(opts);
+  root.append(sidebar.el, feed.el, controls.el, tooltip.el);
 
   let throttle: number | null = null;
   const renderNow = (): void => {
@@ -89,6 +91,7 @@ export function createHud(opts: HudOptions): Hud {
   sidebar.render(Date.now());
 
   return {
+    pausedChanged: (p) => controls.setPaused(p),
     dispose() {
       narrow.removeEventListener('change', onNarrowChange);
       unsubStore();
@@ -98,6 +101,7 @@ export function createHud(opts: HudOptions): Hud {
       sidebar.dispose();
       feed.dispose();
       tooltip.dispose();
+      controls.dispose();
     },
   };
 }

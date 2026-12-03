@@ -1,5 +1,6 @@
 // Barra lateral esquerda: botão de recolher + abas (tablist) + painéis.
 import { h } from './dom.ts';
+import { headerStatus } from './selectors.ts';
 import { createAgentsPanel, createHistoryPanel, createSessionsPanel, type Panel } from './panels.ts';
 import { SIDEBAR_TABS, type Prefs, type SidebarTab } from './prefs.ts';
 import { createSettingsPanel, type SettingsPanel } from './settings.ts';
@@ -51,6 +52,8 @@ export function createSidebar(
   const tablist = h('div', { cls: 'sb-tabs', attrs: { role: 'tablist', 'aria-label': 'Seções do painel' } });
   const tabs = new Map<SidebarTab, HTMLButtonElement>();
   const tabPanels = new Map<SidebarTab, HTMLElement>();
+  const status = h('span', { cls: 'sb-status' });
+  const brand = h('div', { cls: 'sb-brand' }, h('span', { cls: 'sb-name', text: 'AGENTORBIT' }), status);
   const body = h('div', { cls: 'sb-body', attrs: { id: 'ao-sb-body' } }, tablist);
 
   for (const t of SIDEBAR_TABS) {
@@ -75,7 +78,7 @@ export function createSidebar(
     select(SIDEBAR_TABS[next] as SidebarTab, true);
   });
 
-  const el = h('aside', { cls: 'hud-sidebar', attrs: { 'aria-label': 'Painel do AgentOrbit' } }, toggle, body);
+  const el = h('aside', { cls: 'hud-sidebar', attrs: { 'aria-label': 'Painel do AgentOrbit' } }, h('div', { cls: 'sb-head' }, brand, toggle), body);
 
   function isOpen(): boolean {
     if (forced !== null) return forced;
@@ -90,6 +93,7 @@ export function createSidebar(
     toggle.textContent = open ? '‹' : '›';
     toggle.setAttribute('aria-label', open ? 'Recolher o painel lateral' : 'Abrir o painel lateral');
     toggle.title = toggle.getAttribute('aria-label') ?? '';
+    brand.hidden = !open;
   }
 
   function applyTab(): void {
@@ -128,6 +132,8 @@ export function createSidebar(
   const api: Sidebar = {
     el,
     render(now) {
+      const text = headerStatus(store);
+      if (status.textContent !== text) status.textContent = text;
       if (!isOpen()) return;
       panels[getPrefs().tab].render(now);
     },

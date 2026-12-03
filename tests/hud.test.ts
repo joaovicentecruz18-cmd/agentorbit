@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot, TaskView } from '../src/shared/protocol.ts';
 import { currentAction, describeEvent, formatAgo, formatClock, formatDuration, modelLabel } from '../src/web/hud/format.ts';
 import { DEFAULT_PREFS, loadPrefs, parsePrefs, savePrefs } from '../src/web/hud/prefs.ts';
-import { agentRows, beltRows, beltTooltip, feedRows, historyRows, openSessions, projectOptions, sessionRows } from '../src/web/hud/selectors.ts';
+import { agentRows, beltRows, beltTooltip, feedRows, headerStatus, historyRows, openSessions, projectOptions, sessionRows, sessionTooltip } from '../src/web/hud/selectors.ts';
 import { Store, type StoreEvent } from '../src/web/state/store.ts';
 
 const NOW = 5_000_000;
@@ -232,5 +232,96 @@ describe('prefs', () => {
     expect(loadPrefs(broken)).toEqual(DEFAULT_PREFS);
     expect(() => savePrefs(DEFAULT_PREFS, broken)).not.toThrow();
     expect(loadPrefs(null)).toEqual(DEFAULT_PREFS);
+  });
+});
+
+describe('sessionTooltip e headerStatus', () => {
+  it('sessão ativa, ociosa e sumida', () => {
+    const st = storeWith({ sessions: [session('A', { lastEventAt: NOW - 5000 }), session('B', { lastEventAt: NOW - 120_000 })] });
+    const a = sessionTooltip(st, 'A', NOW);
+    expect(a).toMatchObject({ title: 'Sessão do Claude Code', project: 'alfa', state: 'ativa', started: 'começou há 1 min', lastEvent: 'último evento há 5 s' });
+    expect(sessionTooltip(st, 'B', NOW)?.state).toBe('ociosa');
+    expect(sessionTooltip(st, 'X', NOW)).toBeNull();
+    const enc = storeWith({ sessions: [session('E', { endedAt: NOW - 1000 })] });
+    expect(sessionTooltip(enc, 'E', NOW)).toBeNull();
+  });
+
+  it('headerStatus só mostra dados reais', () => {
+    const st = storeWith({ eventsPerMin: 12 });
+    st.setConnection('live');
+    expect(headerStatus(st)).toBe('ao vivo · 12 eventos/min');
+    st.setConnection('reconnecting');
+    expect(headerStatus(st)).toBe('reconectando…');
+  });
+});
+
+describe('barra de controles', () => {
+  it('botões chamam a cena e a pausa; pausedChanged atualiza o botão', async () => {
+    // caminho em variável: o tsc do Node (sem lib dom) não segue o import; o Vitest resolve em tempo de execução
+    const controlsPath = '../src/web/hud/controls.ts';
+    const { createControls } = (await import(/* @vite-ignore */ controlsPath)) as { createControls: (o: never) => { el: unknown; setPaused(p: boolean): void } };
+    // DOM mínimo (o ambiente de teste é node): só o que a barra usa
+    class FakeEl {
+      attrs = new Map<string, string>();
+      kids: FakeEl[] = [];
+      listeners = new Map<string, Array<(e: unknown) => void>>();
+      className = '';
+      title = '';
+      hidden = false;
+      tag: string;
+      constructor(tag: string) { this.tag = tag; }
+      setAttribute(k: string, v: string) { this.attrs.set(k, v); }
+      getAttribute(k: string) { return this.attrs.get(k) ?? null; }
+      append(...n: FakeEl[]) { this.kids.push(...n); }
+      replaceChildren(...n: FakeEl[]) { this.kids = n; }
+      addEventListener(t: string, f: (e: unknown) => void) { this.listeners.set(t, [...(this.listeners.get(t) ?? []), f]); }
+      click() { for (const f of this.listeners.get('click') ?? []) f({}); }
+      focus() {}
+      remove() {}
+      set textContent(_v: string) { this.kids = []; }
+      querySelector(sel: string): FakeEl | null {
+        const m = /\[(\S+)="(.+)"\]/.exec(sel);
+        const walk = (e: FakeEl): FakeEl | null => {
+          if (m && e.attrs.get(m[1] as string) === m[2]) return e;
+          for (const k of e.kids) { const r = walk(k); if (r) return r; }
+          return null;
+        };
+        for (const k of this.kids) { const r = walk(k); if (r) return r; }
+        return null;
+      }
+    }
+    const doc = {
+      createElement: (t: string) => new FakeEl(t),
+      createElementNS: (_n: string, t: string) => new FakeEl(t),
+      documentElement: new FakeEl('html'),
+      fullscreenElement: null,
+      fullscreenEnabled: true,
+      addEventListener() {},
+      removeEventListener() {},
+      activeElement: null,
+    };
+    (doc.documentElement as unknown as { requestFullscreen: () => Promise<void> }).requestFullscreen = async () => {};
+    vi.stubGlobal('document', doc);
+    let paused = false;
+    const calls: string[] = [];
+    const opts = {
+      scene: { overview: () => calls.push('overview'), zoomBy: (f: number) => calls.push(`zoom ${f}`) },
+      setPaused: (p: boolean) => { paused = p; calls.push(`pause ${p}`); },
+      isPaused: () => paused,
+    } as never;
+    const c = createControls(opts);
+    const btn = (n: string) => (c.el as unknown as FakeEl).querySelector(`[data-ctl="${n}"]`) as FakeEl;
+    btn('afastar').click();
+    btn('aproximar').click();
+    btn('visao-geral').click();
+    btn('pausar').click();
+    expect(calls).toEqual(['zoom 1.25', 'zoom 0.8', 'overview', 'pause true']);
+    expect(btn('pausar').getAttribute('aria-pressed')).toBe('false'); // só muda quando main avisa
+    c.setPaused(true);
+    expect(btn('pausar').getAttribute('aria-pressed')).toBe('true');
+    expect(btn('pausar').getAttribute('aria-label')).toContain('Retomar');
+    c.setPaused(false);
+    expect(btn('pausar').getAttribute('aria-label')).toContain('Pausar');
+    vi.unstubAllGlobals();
   });
 });
