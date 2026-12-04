@@ -1,12 +1,17 @@
 // Feed de atividades (direita). Atualização em lote e reaproveitamento dos nós.
+// O ator só aparece quando muda, a hora só quando o minuto muda, e o começo e o fim da mesma
+// chamada viram uma linha só (ver feed-model.ts).
 import type { FeedEvent } from '../../shared/protocol.ts';
+import { feedMarks, hiddenStarts } from './feed-model.ts';
 import { h, truncate } from './dom.ts';
-import { describeEvent, formatClock } from './format.ts';
+import { describeEvent, formatClock, formatClockShort, formatDuration } from './format.ts';
+import { feedIcon } from './icons.ts';
 import { FEED_VIEW_LIMIT, feedRows } from './selectors.ts';
 import type { HudOptions } from './types.ts';
 
 const BATCH_MS = 200; // no máximo ~5 atualizações por segundo
-const DETAIL_MAX = 80;
+const DETAIL_MAX = 160; // limite do DOM; o corte visual é por reticências no CSS
+const SLOW_MS = 2000; // só mostra a duração de chamadas que demoraram
 
 export type Feed = {
   el: HTMLElement;
@@ -23,23 +28,25 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
   const list = h('ul', { cls: 'feed-list', attrs: { 'aria-label': 'Atividades recentes' } });
   const empty = h('p', { cls: 'hud-empty', text: 'Aguardando atividade do Claude Code' });
   const toggle = h('button', { cls: 'feed-toggle', attrs: { type: 'button', 'aria-controls': 'ao-feed-body' } });
-  const body = h('div', { cls: 'feed-body', attrs: { id: 'ao-feed-body' } }, empty, list);
-  const el = h('section', { cls: 'hud-feed', attrs: { 'aria-label': 'Feed de atividades' } }, h('div', { cls: 'feed-head' }, h('span', { text: 'Atividade' }), toggle), body);
+  const body = h('div', { cls: 'feed-body', attrs: { id: 'ao-feed-body', tabindex: '0', role: 'region', 'aria-label': 'Atividades recentes' } }, empty, list);
+  const el = h('section', { cls: 'hud-feed', attrs: { 'aria-label': 'Feed de atividades' } }, h('div', { cls: 'feed-head' }, h('span', { cls: 'feed-title', text: 'Atividade' }), toggle), body);
 
   const nodes = new Map<string, HTMLElement>();
   let timer: number | null = null;
   let open = opts.prefs.feedOpen;
+  /** Só anima linhas que chegam depois da primeira desenhada (a carga inicial não pisca). */
+  let primed = false;
 
-  function build(ev: FeedEvent): HTMLElement {
+  function build(ev: FeedEvent, animate: boolean): HTMLElement {
     const d = describeEvent(ev);
     const detail = d.detail ? truncate(d.detail, DETAIL_MAX) : '';
-    const full = [d.who, d.what, d.detail].filter(Boolean).join(' · ');
-    const inner: Node[] = [
-      h('span', { cls: 'f-time', text: formatClock(ev.ts) }),
-      h('span', { cls: 'f-who', text: d.who }),
-      h('span', { cls: 'f-what', text: d.what }),
-    ];
+    const slow = ev.kind === 'tool_end' && ev.durationMs !== null && ev.durationMs >= SLOW_MS ? formatDuration(ev.durationMs) : '';
+    const full = [d.who, d.what, d.flag, d.detail, slow, formatClock(ev.ts)].filter(Boolean).join(' · ');
+    const inner: Node[] = [h('span', { cls: 'f-time', text: formatClockShort(ev.ts) }), feedIcon(d.icon), h('span', { cls: 'f-what', text: d.what })];
+    if (d.flag) inner.push(h('span', { cls: 'f-flag', text: d.flag }));
     if (detail) inner.push(h('span', { cls: 'f-detail', text: detail }));
+    if (slow) inner.push(h('span', { cls: 'f-took', text: slow }));
+    if (d.state) inner.push(h('span', { cls: 'sr-only', text: d.state }));
     let row: HTMLElement;
     if (ev.agent) {
       const agent = ev.agent;
@@ -48,13 +55,18 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
     } else {
       row = h('div', { cls: `feed-row static tone-${d.tone}`, title: full }, ...inner);
     }
-    return h('li', {}, row);
+    const li = h('li', { cls: `feed-item${animate ? ' fresh' : ''}` }, h('div', { cls: `f-actor${ev.agent ? '' : ' main'}`, text: d.who }), row);
+    if (animate) li.addEventListener('animationend', () => li.classList.remove('fresh'), { once: true });
+    return li;
   }
 
   function render(): void {
     timer = null;
     if (!open || document.hidden) return;
-    const rows = feedRows(store, FEED_VIEW_LIMIT);
+    const all = feedRows(store, FEED_VIEW_LIMIT);
+    const hidden = hiddenStarts(all);
+    const rows = all.filter((r) => !hidden.has(r.uid));
+    const marks = feedMarks(rows);
     empty.hidden = rows.length > 0;
     const keep = new Set(rows.map((r) => r.uid));
     for (const [uid, n] of nodes) {
@@ -63,17 +75,25 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
         nodes.delete(uid);
       }
     }
+    // linhas novas de uma só vez (ex.: volta da aba oculta) entram sem animação
+    const fresh = rows.reduce((c, r) => c + (nodes.has(r.uid) ? 0 : 1), 0);
+    const animate = primed && fresh > 0 && fresh <= 6;
     // percorre da mais nova para a mais antiga: só insere o que falta, sem mexer no resto
     let ref: ChildNode | null = list.firstChild;
-    for (const ev of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const ev = rows[i] as FeedEvent;
       let n = nodes.get(ev.uid);
       if (!n) {
-        n = build(ev);
+        n = build(ev, animate);
         nodes.set(ev.uid, n);
       }
       if (n === ref) ref = ref.nextSibling;
       else list.insertBefore(n, ref);
+      const m = marks[i];
+      n.classList.toggle('lead', m?.lead ?? true);
+      n.classList.toggle('show-time', m?.showTime ?? true);
     }
+    if (rows.length > 0) primed = true;
   }
 
   function applyOpen(): void {
@@ -100,6 +120,7 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
     reset() {
       list.replaceChildren();
       nodes.clear();
+      primed = false;
       render();
     },
     setOpen(o) {

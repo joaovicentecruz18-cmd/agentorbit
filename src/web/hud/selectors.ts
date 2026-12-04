@@ -4,6 +4,7 @@ import type { AgentStatus } from '../../core/state-machine.ts';
 import type { AgentView, FeedEvent, SessionView, SkillView, TaskView } from '../../shared/protocol.ts';
 import type { Store } from '../state/store.ts';
 import { formatAgo } from './format.ts';
+import { summaryText } from './friendly.ts';
 
 export const HISTORY_LIMIT = 50;
 export const FEED_VIEW_LIMIT = 60;
@@ -33,6 +34,17 @@ export function agentRows(store: Store, localNow: number): AgentRow[] {
     key: i < 9 ? i + 1 : null,
     lastEventAt: a.lastEventAt,
   }));
+}
+
+/** Trabalhando agora (ativo, várias tarefas ou erro recente)? */
+export const isWorking = (status: AgentStatus): boolean => status !== 'idle';
+
+/**
+ * Ordem da lista: quem está trabalhando primeiro, depois os ociosos. Dentro de cada grupo
+ * vale a ordem das órbitas, para a lista não pular de lugar a cada evento.
+ */
+export function orderAgentRows<T extends { status: AgentStatus }>(rows: readonly T[]): T[] {
+  return [...rows.filter((r) => isWorking(r.status)), ...rows.filter((r) => !isWorking(r.status))];
 }
 
 export type BeltRow = { name: string; model: AgentView['model'] };
@@ -180,7 +192,18 @@ export function sessionTooltip(store: Store, id: string, localNow: number): Sess
   };
 }
 
-/** Linha de estado do cabeçalho; só dados reais (conexão e eventos/min). */
+/**
+ * Resumo em linguagem natural do topo da barra lateral ("2 agentes trabalhando · 3 sessões abertas",
+ * "Tudo calmo"). Só dados reais, respeitando o filtro de projeto.
+ */
+export function hudSummary(store: Store, localNow: number): string {
+  if (!store.ready || store.connection === 'connecting') return 'Conectando…';
+  if (store.connection === 'reconnecting') return 'Reconectando…';
+  const working = agentRows(store, localNow).filter((r) => r.status === 'active' || r.status === 'multi').length;
+  return summaryText({ working, mainActive: openSessions(store, localNow) > 0, open: store.liveSessions(localNow).length });
+}
+
+/** Dica do resumo: conexão e eventos/min (dado técnico, fora da vista principal). */
 export function headerStatus(store: Store): string {
   if (store.connection === 'connecting') return 'conectando…';
   if (store.connection === 'reconnecting') return 'reconectando…';

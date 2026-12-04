@@ -1,8 +1,9 @@
 // Abas Agentes, Sessões e Histórico da barra lateral.
 import type { Store } from '../state/store.ts';
 import { h, replaceKeepFocus } from './dom.ts';
-import { formatAgo, formatClock, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { agentRows, beltRows, historyRows, projectOptions, sessionRows, skillRows } from './selectors.ts';
+import { agentSummary, formatAgo, formatClock, formatDuration, modelLabel, TASK_STATUS_LABEL } from './format.ts';
+import { pluralize } from './friendly.ts';
+import { agentRows, beltRows, historyRows, isWorking, orderAgentRows, projectOptions, sessionRows, skillRows, type AgentRow } from './selectors.ts';
 import type { SceneControls } from './types.ts';
 
 export type Panel = {
@@ -13,6 +14,39 @@ export type Panel = {
 
 function emptyMsg(text: string): HTMLElement {
   return h('p', { cls: 'hud-empty', text });
+}
+
+/**
+ * Linha compacta do agente: ponto de estado, nome e modelo discreto. As contagens só aparecem
+ * quando há algo a dizer (tarefas em execução ou erros); o resto fica na dica (title).
+ * O atalho 1–9 (ordem das órbitas, não da lista) só aparece ao passar o mouse ou focar.
+ */
+function agentRowEl(r: AgentRow): HTMLButtonElement {
+  const summary = agentSummary(r);
+  const shortcut = r.key !== null ? `Atalho: tecla ${r.key}` : '';
+  const extras: Node[] = [];
+  if (r.running > 0) extras.push(h('span', { cls: 'sub-live', text: `${r.running} em execução` }));
+  if (r.totalErrors > 0) {
+    if (extras.length > 0) extras.push(document.createTextNode(' · '));
+    extras.push(h('span', { cls: 'sub-err', text: pluralize(r.totalErrors, 'erro', 'erros') }));
+  }
+  return h(
+    'button',
+    {
+      cls: `hud-row agent-row ${isWorking(r.status) ? 'is-working' : 'is-idle'}`,
+      title: [summary, shortcut].filter(Boolean).join(' · '),
+      attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o planeta ${r.name}. ${[summary, shortcut].filter(Boolean).join('. ')}` },
+    },
+    h(
+      'span',
+      { cls: 'row-head' },
+      h('span', { cls: `status-dot s-${r.status}`, attrs: { 'aria-hidden': 'true' } }),
+      h('span', { cls: 'row-title', text: r.name }),
+      r.model ? h('span', { cls: 'row-meta', text: modelLabel(r.model) }) : null,
+      r.key !== null ? h('kbd', { cls: 'row-key', text: String(r.key), attrs: { 'aria-hidden': 'true' } }) : null,
+    ),
+    extras.length > 0 ? h('span', { cls: 'row-sub' }, ...extras) : null,
+  );
 }
 
 export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
@@ -72,11 +106,10 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
             'span',
             { cls: 'row-head' },
             r.running > 0 ? h('span', { cls: 'status-dot s-active', attrs: { 'aria-hidden': 'true' } }) : null,
-            h('span', { cls: 'row-title', text: r.name }),
+            h('span', { cls: 'row-title', text: r.name, title: r.name }),
             r.installed ? null : h('span', { cls: 'skill-tag', text: 'plugin ou projeto', title: 'Não está em ~/.claude/skills' }),
           ),
-          h('span', { cls: 'row-sub', text: r.sub }),
-          errs ? h('span', { cls: 'row-sub err', text: errs }) : null,
+          h('span', { cls: 'row-sub' }, r.sub, errs ? ' · ' : null, errs ? h('span', { cls: 'sub-err', text: errs }) : null),
         );
         btn.addEventListener('click', () => scene.focusSkill(r.name));
         return btn;
@@ -100,7 +133,7 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
         const btn = h(
           'button',
           { cls: 'hud-row belt-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o agente ${r.name}, nunca usado` } },
-          h('span', { cls: 'row-head' }, h('span', { cls: 'row-title', text: r.name })),
+          h('span', { cls: 'row-head' }, h('span', { cls: 'row-title', text: r.name, title: r.name })),
           h('span', { cls: 'row-sub', text: `${modelLabel(r.model)} · nunca usado` }),
         );
         btn.addEventListener('click', () => scene.focusAgent(r.name));
@@ -114,8 +147,9 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
     render(now) {
       renderBelt();
       renderSkills(now);
-      const rows = agentRows(store, now);
-      const sig = JSON.stringify(rows);
+      const rows = orderAgentRows(agentRows(store, now));
+      // a assinatura ignora o horário do último evento: só refaz a lista quando algo visível muda
+      const sig = JSON.stringify(rows.map(({ lastEventAt: _t, ...r }) => r));
       if (sig === lastSig) return;
       lastSig = sig;
       if (rows.length === 0) {
@@ -125,20 +159,7 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
       replaceKeepFocus(
         list,
         rows.map((r) => {
-          const btn = h(
-            'button',
-            { cls: 'hud-row agent-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o planeta ${r.name}` } },
-            h(
-              'span',
-              { cls: 'row-head' },
-              h('span', { cls: `status-dot s-${r.status}`, attrs: { 'aria-hidden': 'true' } }),
-              h('span', { cls: 'row-title', text: r.name }),
-              r.key !== null ? h('kbd', { text: String(r.key), title: `Atalho: tecla ${r.key}` }) : null,
-            ),
-            h('span', { cls: 'row-sub', text: `${STATUS_LABEL[r.status]} · ${modelLabel(r.model)}` }),
-            h('span', { cls: 'row-sub', text: `${r.running} em execução · total ${r.totalTasks}` }),
-            r.totalErrors > 0 ? h('span', { cls: 'row-sub err', text: `${r.totalErrors} ${r.totalErrors === 1 ? 'erro' : 'erros'}` }) : null,
-          );
+          const btn = agentRowEl(r);
           btn.addEventListener('click', () => scene.focusAgent(r.name));
           return btn;
         }),
@@ -197,11 +218,11 @@ export function createSessionsPanel(store: Store, onProject: (project: string | 
               'span',
               { cls: 'row-head' },
               h('span', { cls: `status-dot sess-${r.state}`, attrs: { 'aria-hidden': 'true' } }),
-              h('span', { cls: 'row-title', text: r.project ?? 'projeto desconhecido' }),
-              h('span', { cls: 'row-tag', text: r.state }),
+              h('span', { cls: 'row-title', text: r.project ?? 'projeto desconhecido', title: r.project ?? 'projeto desconhecido' }),
+              h('span', { cls: `row-tag tag-${r.state}`, text: r.state }),
             ),
-            h('span', { cls: 'row-sub', text: `início ${formatAgo(r.startedAt, srv)} · ${modelLabel(r.model)}` }),
-            h('span', { cls: 'row-sub', text: `${r.runningTasks} ${r.runningTasks === 1 ? 'tarefa em execução' : 'tarefas em execução'}` }),
+            h('span', { cls: 'row-sub', text: [`início ${formatAgo(r.startedAt, srv)}`, r.model ? modelLabel(r.model) : null].filter(Boolean).join(' · ') }),
+            r.runningTasks > 0 ? h('span', { cls: 'row-sub sub-live', text: `${r.runningTasks} ${r.runningTasks === 1 ? 'tarefa em execução' : 'tarefas em execução'}` }) : null,
           ),
         ),
       );
@@ -235,8 +256,8 @@ export function createHistoryPanel(store: Store): Panel {
             h(
               'span',
               { cls: 'row-head' },
-              h('span', { cls: 'row-title', text: t.agent }),
-              h('span', { cls: `row-tag${t.status === 'error' ? ' err' : ''}`, text: TASK_STATUS_LABEL[t.status] }),
+              h('span', { cls: 'row-title', text: t.agent, title: t.agent }),
+              h('span', { cls: `row-tag tag-${t.status}${t.status === 'error' ? ' err' : ''}`, text: TASK_STATUS_LABEL[t.status] }),
             ),
             h('span', { cls: 'row-sub', text: `${t.project ?? 'projeto desconhecido'} · ${formatDuration(t.durationMs)} · ${formatAgo(t.endedAt ?? t.lastEventAt, srv)}` }),
           );

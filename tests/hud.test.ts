@@ -73,22 +73,25 @@ describe('format', () => {
     expect(modelLabel('modelo-x')).toBe('modelo-x');
   });
 
-  it('describeEvent cobre os tipos e usa "principal" sem agente', () => {
-    expect(describeEvent(feed({ kind: 'session_start' }))).toMatchObject({ who: 'principal', what: 'sessão iniciada', detail: 'alfa' });
-    expect(describeEvent(feed({ kind: 'prompt' }))).toMatchObject({ what: 'novo prompt', detail: null });
-    expect(describeEvent(feed({ kind: 'tool_start', agent: 'Explore' }))).toMatchObject({ who: 'Explore', what: 'Read', detail: 'src/a.ts', tone: 'info' });
-    expect(describeEvent(feed({ kind: 'tool_error', status: 'error' }))).toMatchObject({ what: 'Read falhou', tone: 'error' });
-    expect(describeEvent(feed({ kind: 'tool_error', status: 'interrupted' })).what).toBe('Read interrompida');
+  it('describeEvent cobre os tipos e usa "Agente principal" sem agente', () => {
+    expect(describeEvent(feed({ kind: 'session_start' }))).toMatchObject({ who: 'Agente principal', what: 'Sessão iniciada', detail: 'alfa' });
+    expect(describeEvent(feed({ kind: 'prompt' }))).toMatchObject({ what: 'Novo prompt', detail: null });
+    expect(describeEvent(feed({ kind: 'tool_start', agent: 'Explore' }))).toMatchObject({ who: 'Explore', what: 'Leitura', detail: 'src/a.ts', tone: 'info', icon: 'ring', flag: null });
+    expect(describeEvent(feed({ kind: 'tool_end' }))).toMatchObject({ what: 'Leitura', tone: 'ok', icon: 'check', flag: null, state: 'concluída' });
+    expect(describeEvent(feed({ kind: 'tool_error', status: 'error' }))).toMatchObject({ what: 'Leitura', flag: 'falhou', tone: 'error', icon: 'cross' });
+    expect(describeEvent(feed({ kind: 'tool_error', status: 'interrupted' }))).toMatchObject({ what: 'Leitura', flag: 'interrompida', icon: 'minus' });
     expect(describeEvent(feed({ kind: 'subagent_start', agent: 'hud', detail: 'Faz o HUD' }))).toMatchObject({ who: 'hud', detail: 'Faz o HUD', tone: 'accent' });
-    expect(describeEvent(feed({ kind: 'tool_end', tool: 'Skill', skill: 'pdf' }))).toMatchObject({ who: 'principal', what: 'Skill pdf ok' });
+    expect(describeEvent(feed({ kind: 'tool_end', tool: 'Skill', skill: 'pdf' }))).toMatchObject({ who: 'Agente principal', what: 'Skill · pdf', tone: 'ok' });
     expect(describeEvent(feed({ kind: 'tool_start', tool: 'Skill', skill: null })).what).toBe('Skill');
+    expect(describeEvent(feed({ kind: 'tool_start', tool: 'mcp__Claude_Browser__computer', target: null })).what).toBe('Navegador · computer');
     expect(describeEvent(feed({ kind: 'desconhecido' })).tone).toBe('muted');
   });
 
   it('currentAction', () => {
     expect(currentAction({ status: 'running', lastTool: null, lastTarget: null })).toBe('iniciando');
-    expect(currentAction({ status: 'running', lastTool: 'Edit', lastTarget: 'a.ts' })).toBe('Edit a.ts');
-    expect(currentAction({ status: 'running', lastTool: 'Bash', lastTarget: null })).toBe('Bash');
+    expect(currentAction({ status: 'running', lastTool: 'Edit', lastTarget: 'a.ts' })).toBe('Edição · a.ts');
+    expect(currentAction({ status: 'running', lastTool: 'Bash', lastTarget: null })).toBe('Terminal');
+    expect(currentAction({ status: 'running', lastTool: 'mcp__ccd_turn__update_plan', lastTarget: null })).toBe('Ccd turn · update plan');
     expect(currentAction({ status: 'error', lastTool: 'Edit', lastTarget: 'a.ts' })).toBe('erro');
   });
 });

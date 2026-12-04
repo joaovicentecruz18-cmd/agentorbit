@@ -1,6 +1,7 @@
 // Formatação de textos do HUD (pt-BR). Puro: testado em tests/hud.test.ts.
 import type { AgentStatus } from '../../core/state-machine.ts';
 import type { AgentView, FeedEvent, TaskView } from '../../shared/protocol.ts';
+import { pluralize, toolLabel } from './friendly.ts';
 
 /** "850 ms", "12 s", "3 min 04 s", "1 h 02 min". */
 export function formatDuration(ms: number | null | undefined): string {
@@ -18,6 +19,12 @@ export function formatDuration(ms: number | null | undefined): string {
 export function formatClock(ts: number): string {
   const d = new Date(ts);
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+/** Hora local sem segundos, "14:03" (discreta no feed). */
+export function formatClockShort(ts: number): string {
+  const d = new Date(ts);
+  return [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
 /** "agora", "há 12 s", "há 3 min", "há 2 h", "há 4 d". */
@@ -58,54 +65,80 @@ export const TASK_STATUS_LABEL: Record<TaskView['status'], string> = {
 
 export type FeedTone = 'info' | 'ok' | 'error' | 'muted' | 'accent';
 
+/** Ícone da linha do feed (desenhado em feed.ts; o estado nunca depende só da cor). */
+export type FeedIcon = 'check' | 'cross' | 'minus' | 'spark' | 'ring';
+
+/** Quem age quando o evento não vem de um subagente (buraco negro). */
+export const MAIN_ACTOR = 'Agente principal';
+
 export type FeedLine = {
-  /** Quem: nome do subagente ou "principal" (buraco negro). */
+  /** Quem: nome do subagente ou "Agente principal" (buraco negro). */
   who: string;
-  /** O quê: ferramenta ou acontecimento. */
+  /** O quê: ferramenta ou acontecimento, em português ("Leitura", "Navegador · computer"). */
   what: string;
   /** Alvo/descrição (caminho relativo, host, tipo de subagente); null em modo estrito. */
   detail: string | null;
   tone: FeedTone;
+  icon: FeedIcon;
+  /** Aviso em texto, visível, para o que deu errado ("falhou", "interrompida"); null se deu certo. */
+  flag: string | null;
+  /** Estado só para leitores de tela quando o ícone é o único sinal ("concluída"); null se não há. */
+  state: string | null;
 };
 
 /** Texto de uma linha do feed. Só usa campos já sanitizados pelo hook. */
 export function describeEvent(ev: FeedEvent): FeedLine {
-  const who = ev.agent ?? 'principal';
-  const tool = ev.tool === 'Skill' && ev.skill ? `Skill ${ev.skill}` : (ev.tool ?? 'ferramenta');
+  const who = ev.agent ?? MAIN_ACTOR;
+  const tool = toolLabel(ev.tool, ev.skill);
+  const line = (what: string, detail: string | null, tone: FeedTone, icon: FeedIcon, extra: Partial<Pick<FeedLine, 'flag' | 'state' | 'who'>> = {}): FeedLine => ({
+    who,
+    what,
+    detail,
+    tone,
+    icon,
+    flag: null,
+    state: null,
+    ...extra,
+  });
   switch (ev.kind) {
     case 'session_start':
-      return { who: 'principal', what: 'sessão iniciada', detail: ev.project, tone: 'accent' };
+      return line('Sessão iniciada', ev.project, 'accent', 'spark', { who: MAIN_ACTOR });
     case 'session_end':
-      return { who: 'principal', what: 'sessão encerrada', detail: ev.project, tone: 'muted' };
+      return line('Sessão encerrada', ev.project, 'muted', 'ring', { who: MAIN_ACTOR });
     case 'prompt':
-      return { who: 'principal', what: 'novo prompt', detail: null, tone: 'info' };
+      return line('Novo prompt', null, 'info', 'ring', { who: MAIN_ACTOR });
     case 'stop':
-      return { who, what: 'resposta concluída', detail: null, tone: 'muted' };
+      return line('Resposta concluída', null, 'muted', 'check', { state: 'concluída' });
     case 'notification':
-      return { who, what: 'notificação', detail: null, tone: 'muted' };
+      return line('Notificação', null, 'muted', 'ring');
     case 'subagent_start':
-      return { who, what: 'tarefa iniciada', detail: ev.detail, tone: 'accent' };
+      return line('Tarefa iniciada', ev.detail, 'accent', 'spark');
     case 'subagent_stop':
-      return { who, what: 'tarefa concluída', detail: ev.detail, tone: 'ok' };
+      return line('Tarefa concluída', ev.detail, 'ok', 'check', { state: 'concluída' });
     case 'tool_start':
-      return { who, what: tool, detail: ev.target, tone: 'info' };
+      return line(tool, ev.target, 'info', 'ring');
     case 'tool_end':
-      return { who, what: `${tool} ok`, detail: ev.target, tone: 'ok' };
+      return line(tool, ev.target, 'ok', 'check', { state: 'concluída' });
     case 'tool_error':
-      return {
-        who,
-        what: ev.status === 'interrupted' ? `${tool} interrompida` : `${tool} falhou`,
-        detail: ev.target,
-        tone: 'error',
-      };
+      return ev.status === 'interrupted'
+        ? line(tool, ev.target, 'error', 'minus', { flag: 'interrompida' })
+        : line(tool, ev.target, 'error', 'cross', { flag: 'falhou' });
     default:
-      return { who, what: ev.kind, detail: null, tone: 'muted' };
+      return line(ev.kind, null, 'muted', 'ring');
   }
 }
 
-/** Ação atual de uma tarefa para o tooltip: "Read src/app.ts". */
+/** Frase do agente para dica (title) e leitores de tela; as contagens ficam aqui em vez de poluir a lista. */
+export function agentSummary(a: { name: string; status: AgentStatus; model: AgentView['model'] | string | null | undefined; running: number; totalTasks: number; totalErrors: number }): string {
+  const parts = [STATUS_LABEL[a.status], a.model ? modelLabel(a.model) : 'modelo desconhecido', `${a.running} em execução`, `${pluralize(a.totalTasks, 'tarefa', 'tarefas')} no total`];
+  if (a.totalErrors > 0) parts.push(pluralize(a.totalErrors, 'erro', 'erros'));
+  return `${a.name}: ${parts.join(' · ')}`;
+}
+
+/** Ação atual de uma tarefa para o tooltip: "Leitura · src/app.ts". */
 export function currentAction(task: Pick<TaskView, 'lastTool' | 'lastTarget' | 'status'>): string {
   if (task.status !== 'running') return TASK_STATUS_LABEL[task.status];
   if (!task.lastTool) return 'iniciando';
-  return task.lastTarget ? `${task.lastTool} ${task.lastTarget}` : task.lastTool;
+  const tool = toolLabel(task.lastTool);
+  return task.lastTarget ? `${tool} · ${task.lastTarget}` : tool;
 }
