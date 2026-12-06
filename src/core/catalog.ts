@@ -1,8 +1,9 @@
-// Catálogo dos agentes instalados em ~/.claude/agents: só nome e modelo (família) do frontmatter.
-// Nunca lê nem guarda a descrição ou o corpo do arquivo.
+// Catálogo dos agentes (~/.claude/agents) e das skills (~/.claude/skills) instalados.
+// Lê só o frontmatter (primeiros 4 KB): nome, modelo e descrição. Nunca o corpo do arquivo.
+// A descrição NÃO vai para o banco: fica só em memória (por Db) e é refeita a cada releitura.
 import { closeSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanId, modelFamily } from '../../hook/sanitize.mjs';
+import { cleanId, cleanText, modelFamily } from '../../hook/sanitize.mjs';
 import type { CatalogEntry, SkillView } from '../shared/protocol.ts';
 import type { Db } from './db.ts';
 import { transaction } from './db.ts';
@@ -10,39 +11,171 @@ import { fnv1a32 } from './seed.ts';
 
 export const CATALOG_MAX_FILES = 500;
 const HEAD_BYTES = 4096;
+/** Tamanho máximo da descrição em caracteres (o "…" do corte conta). */
+export const DESCRIPTION_MAX = 400;
 
-export type CatalogDef = { name: string; model: CatalogEntry['model'] };
+/** `description` ausente (undefined) vale como null. */
+export type CatalogDef = { name: string; model: CatalogEntry['model']; description?: string | null };
+export type SkillDef = { name: string; description?: string | null };
+
+// ---- descrições em memória (nunca no banco) ----
+
+type Descriptions = { agents: Map<string, string>; skills: Map<string, string> };
+/** Por banco: dois servidores no mesmo processo (testes) não se misturam. */
+const DESCRIPTIONS = new WeakMap<Db, Descriptions>();
+
+function descriptionsOf(db: Db): Descriptions {
+  let d = DESCRIPTIONS.get(db);
+  if (!d) {
+    d = { agents: new Map(), skills: new Map() };
+    DESCRIPTIONS.set(db, d);
+  }
+  return d;
+}
+
+function replaceAll(target: Map<string, string>, entries: Iterable<readonly [string, string | null | undefined]>): void {
+  target.clear();
+  for (const [name, text] of entries) if (text) target.set(name, text);
+}
+
+/** Troca todas as descrições de agentes (nome → texto já saneado; null/vazio = sem descrição). */
+export function setAgentDescriptions(db: Db, entries: Iterable<readonly [string, string | null | undefined]>): void {
+  replaceAll(descriptionsOf(db).agents, entries);
+}
+
+/** Troca todas as descrições de skills. */
+export function setSkillDescriptions(db: Db, entries: Iterable<readonly [string, string | null | undefined]>): void {
+  replaceAll(descriptionsOf(db).skills, entries);
+}
+
+export function agentDescription(db: Db, name: string): string | null {
+  return descriptionsOf(db).agents.get(name) ?? null;
+}
+
+export function skillDescription(db: Db, name: string): string | null {
+  return descriptionsOf(db).skills.get(name) ?? null;
+}
+
+/** Cópia das descrições de agentes (para o servidor achar o que mudou entre duas leituras). */
+export function agentDescriptions(db: Db): Map<string, string> {
+  return new Map(descriptionsOf(db).agents);
+}
+
+// ---- frontmatter ----
+
+/** Zero-width, marcas e isolamentos bidirecionais, BOM: invisíveis que só servem para disfarçar texto. */
+const INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿]/g;
 
 /**
- * Lê o frontmatter (primeiros 4 KB, só o bloco entre as linhas `---`) e devolve nome e modelo.
- * null = arquivo ilegível ou com nome inválido.
+ * Saneamento da descrição: sem controles nem invisíveis, espaços e quebras juntos, trim, query de URL
+ * e segredos mascarados (mesmas regras do hook), no máximo 400 caracteres (corte com "…").
+ * Vazio ou não texto = null.
  */
-export function readCatalogFile(file: string, fallbackName: string): CatalogDef | null {
+export function cleanDescription(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return cleanText(value.replace(INVISIBLE, ''), DESCRIPTION_MAX) ?? null;
+}
+
+export type Frontmatter = { name: string | undefined; model: string | undefined; description: string | null };
+
+const FIELD = /^(name|model|description)[ \t]*:(.*)$/;
+/** Cabeça de bloco YAML: `>`, `|`, com indicadores de manutenção/indentação (`>-`, `|+`, `>2`). */
+const BLOCK_HEAD = /^[>|][+-]?[0-9]?[+-]?[ \t]*(?:#.*)?$/;
+
+function unquoteDouble(s: string): string {
+  let out = '';
+  for (let i = 1; i < s.length; i++) {
+    const c = s.charAt(i);
+    if (c === '"') return out;
+    if (c !== '\\') {
+      out += c;
+      continue;
+    }
+    const n = s.charAt(++i);
+    if (n === '') break;
+    if (n === 'n' || n === 'r' || n === 't') out += ' ';
+    else if (n === 'u' || n === 'x') {
+      const len = n === 'u' ? 4 : 2;
+      const hex = s.slice(i + 1, i + 1 + len);
+      if (hex.length === len && /^[0-9a-fA-F]+$/.test(hex)) {
+        out += String.fromCodePoint(parseInt(hex, 16));
+        i += len;
+      } else out += n;
+    } else out += n; // \" \\ \/ e qualquer outro: o próprio caractere
+  }
+  return out; // sem aspas de fechamento (cortado nos 4 KB): fica o que veio
+}
+
+function unquoteSingle(s: string): string {
+  let out = '';
+  for (let i = 1; i < s.length; i++) {
+    const c = s.charAt(i);
+    if (c !== "'") {
+      out += c;
+      continue;
+    }
+    if (s.charAt(i + 1) === "'") {
+      out += "'";
+      i++;
+      continue;
+    }
+    return out;
+  }
+  return out;
+}
+
+/** Valor bruto do `description`: linha única, entre aspas, bloco `>`/`|` ou texto em várias linhas indentadas. */
+function descriptionScalar(first: string, cont: readonly string[]): string {
+  if (BLOCK_HEAD.test(first)) return cont.join(' ');
+  const joined = [first, ...cont].filter((s) => s !== '').join(' ');
+  if (joined.startsWith('"')) return unquoteDouble(joined);
+  if (joined.startsWith("'")) return unquoteSingle(joined);
+  return joined;
+}
+
+/**
+ * Lê `name`, `model` e `description` do bloco entre as linhas `---` (só chaves no início da linha).
+ * `name` e `model` voltam como no arquivo (sem aspas externas); `description` volta saneada.
+ */
+export function parseFrontmatter(text: string): Frontmatter {
+  const out: Frontmatter = { name: undefined, model: undefined, description: null };
+  const lines = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).split(/\r?\n/);
+  if (lines[0]?.trim() !== '---') return out;
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    if (/^---\s*$/.test(line)) break;
+    const m = FIELD.exec(line);
+    if (!m) continue;
+    const rest = (m[2] ?? '').trim();
+    if (m[1] === 'description') {
+      // continuação: as linhas seguintes indentadas (ou em branco) pertencem ao valor
+      const cont: string[] = [];
+      while (i + 1 < lines.length) {
+        const next = lines[i + 1] ?? '';
+        if (next.trim() !== '' && !/^[ \t]/.test(next)) break;
+        cont.push(next.trim());
+        i++;
+      }
+      out.description = cleanDescription(descriptionScalar(rest, cont));
+    } else {
+      const value = rest.replace(/^(["'])(.*)\1$/, '$2').trim();
+      if (m[1] === 'name') out.name = value;
+      else out.model = value;
+    }
+  }
+  return out;
+}
+
+/** Primeiros 4 KB do arquivo como texto. null = ilegível. */
+function readHead(file: string): string | null {
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
     const buf = Buffer.alloc(HEAD_BYTES);
     const n = readSync(fd, buf, 0, HEAD_BYTES, 0);
-    let text = buf.toString('utf8', 0, n);
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    const lines = text.split(/\r?\n/);
-    let name: string | undefined;
-    let model: string | undefined;
-    if (lines[0]?.trim() === '---') {
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i] ?? '';
-        if (line.trim() === '---') break;
-        const m = /^(name|model)\s*:\s*(.*)$/.exec(line);
-        if (!m) continue;
-        const value = (m[2] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
-        if (m[1] === 'name') name = value;
-        else model = value;
-      }
-    }
-    const valid = cleanId(name || fallbackName);
-    if (!valid) return null;
-    const cleaned = cleanId(model);
-    return { name: valid, model: cleaned && cleaned !== 'inherit' ? modelFamily(cleaned) : null };
+    const text = buf.toString('utf8', 0, n);
+    // o corte nos 4 KB pode partir um caractere de vários bytes ao meio
+    return n === HEAD_BYTES ? text.replace(/�+$/, '') : text;
   } catch {
     return null;
   } finally {
@@ -54,6 +187,22 @@ export function readCatalogFile(file: string, fallbackName: string): CatalogDef 
       }
     }
   }
+}
+
+// ---- agentes ----
+
+/**
+ * Lê o frontmatter (primeiros 4 KB, só o bloco entre as linhas `---`) e devolve nome, modelo e descrição.
+ * null = arquivo ilegível ou com nome inválido.
+ */
+export function readCatalogFile(file: string, fallbackName: string): CatalogDef | null {
+  const text = readHead(file);
+  if (text === null) return null;
+  const fm = parseFrontmatter(text);
+  const valid = cleanId(fm.name || fallbackName);
+  if (!valid) return null;
+  const cleaned = cleanId(fm.model);
+  return { name: valid, model: cleaned && cleaned !== 'inherit' ? modelFamily(cleaned) : null, description: fm.description };
 }
 
 /**
@@ -78,17 +227,23 @@ export function readCatalogDir(dir: string): CatalogDef[] | null {
   return [...seen.values()];
 }
 
-/** Catálogo atual (present=1) por belt_slot. */
+/** Catálogo atual (present=1) por belt_slot. A descrição vem da memória (releitura de 15 s), não do banco. */
 export function catalogViews(db: Db): CatalogEntry[] {
   const rows = db.prepare('SELECT name, model, belt_slot FROM catalog WHERE present = 1 ORDER BY belt_slot').all() as {
     name: string;
     model: CatalogEntry['model'];
     belt_slot: number;
   }[];
-  return rows.map((r) => ({ name: r.name, model: r.model, seed: fnv1a32(r.name), beltSlot: r.belt_slot }));
+  return rows.map((r) => ({
+    name: r.name,
+    model: r.model,
+    description: agentDescription(db, r.name),
+    seed: fnv1a32(r.name),
+    beltSlot: r.belt_slot,
+  }));
 }
 
-/** Sincroniza o banco com a leitura da pasta. Devolve true se algo visível mudou. */
+/** Sincroniza o banco com a leitura da pasta. Devolve true se algo visível mudou (inclusive a descrição). */
 export function syncCatalog(db: Db, defs: readonly CatalogDef[], now: number): boolean {
   const before = JSON.stringify(catalogViews(db));
   transaction(db, () => {
@@ -106,6 +261,7 @@ export function syncCatalog(db: Db, defs: readonly CatalogDef[], now: number): b
     if (listed.length === 0) db.exec('UPDATE catalog SET present = 0');
     else db.prepare(`UPDATE catalog SET present = 0 WHERE name NOT IN (${listed.map(() => '?').join(',')})`).run(...listed);
   });
+  setAgentDescriptions(db, defs.map((d) => [d.name, d.description] as const));
   return JSON.stringify(catalogViews(db)) !== before;
 }
 
@@ -113,41 +269,22 @@ export function syncCatalog(db: Db, defs: readonly CatalogDef[], now: number): b
 
 export const SKILLS_MAX_DIRS = 500;
 
-/** Só o `name` do frontmatter (primeiros 4 KB). Sem name → nome da pasta. null = ilegível ou inválido. */
-export function readSkillName(file: string, folderName: string): string | null {
-  let fd: number | undefined;
-  try {
-    fd = openSync(file, 'r');
-    const buf = Buffer.alloc(HEAD_BYTES);
-    const n = readSync(fd, buf, 0, HEAD_BYTES, 0);
-    let text = buf.toString('utf8', 0, n);
-    if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    const lines = text.split(/\r?\n/);
-    let name: string | undefined;
-    if (lines[0]?.trim() === '---') {
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i] ?? '';
-        if (line.trim() === '---') break;
-        const m = /^name\s*:\s*(.*)$/.exec(line);
-        if (m) name = (m[1] ?? '').trim().replace(/^(["'])(.*)\1$/, '$2').trim();
-      }
-    }
-    return cleanId(name || folderName) ?? null;
-  } catch {
-    return null;
-  } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd);
-      } catch {
-        // ignora
-      }
-    }
-  }
+/** Nome e descrição do frontmatter (primeiros 4 KB). Sem name → nome da pasta. null = ilegível ou inválido. */
+export function readSkillFile(file: string, folderName: string): SkillDef | null {
+  const text = readHead(file);
+  if (text === null) return null;
+  const fm = parseFrontmatter(text);
+  const name = cleanId(fm.name || folderName);
+  return name ? { name, description: fm.description } : null;
 }
 
-/** Nomes das skills da pasta. Pasta ausente = []. Outro erro ao listar = null (não mexe na tabela). */
-export function readSkillsDir(dir: string): string[] | null {
+/** Só o nome da skill (frontmatter ou pasta). null = ilegível ou inválido. */
+export function readSkillName(file: string, folderName: string): string | null {
+  return readSkillFile(file, folderName)?.name ?? null;
+}
+
+/** Skills da pasta (nome e descrição). Pasta ausente = []. Outro erro ao listar = null (não mexe na tabela). */
+export function readSkillsDir(dir: string): SkillDef[] | null {
   let folders: string[];
   try {
     folders = readdirSync(dir, { withFileTypes: true })
@@ -158,24 +295,25 @@ export function readSkillsDir(dir: string): string[] | null {
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' || (err as NodeJS.ErrnoException).code === 'ENOTDIR' ? [] : null;
   }
-  const seen = new Set<string>();
+  const seen = new Map<string, SkillDef>();
   for (const f of folders) {
-    const name = readSkillName(join(dir, f, 'SKILL.md'), f);
-    if (name) seen.add(name);
+    const def = readSkillFile(join(dir, f, 'SKILL.md'), f);
+    if (def && !seen.has(def.name)) seen.set(def.name, def);
   }
-  return [...seen];
+  return [...seen.values()];
 }
 
 const SKILL_SELECT = `SELECT name, slot, installed, first_seen, last_used_at, uses, errors, running FROM skills
   WHERE (installed = 1 OR uses > 0 OR errors > 0)`;
 
-/** Skills instaladas ou já usadas, por slot. `names` limita às linhas pedidas. */
+/** Skills instaladas ou já usadas, por slot. `names` limita às linhas pedidas. A descrição vem da memória. */
 export function skillViews(db: Db, names?: readonly string[]): SkillView[] {
   if (names && names.length === 0) return [];
   const where = names ? ` AND name IN (${names.map(() => '?').join(',')})` : '';
   const rows = db.prepare(`${SKILL_SELECT}${where} ORDER BY slot`).all(...(names ?? [])) as Record<string, string | number | null>[];
   return rows.map((r) => ({
     name: r.name as string,
+    description: skillDescription(db, r.name as string),
     slot: r.slot as number,
     installed: r.installed === 1,
     uses: r.uses as number,
@@ -188,10 +326,12 @@ export function skillViews(db: Db, names?: readonly string[]): SkillView[] {
 
 /**
  * Sincroniza a flag `installed` com a pasta. Skill nova entra com o próximo slot; skill removida só
- * perde a flag (se já foi usada continua na lista; se nunca foi, some da lista). Devolve true se algo visível mudou.
+ * perde a flag (se já foi usada continua na lista; se nunca foi, some da lista). Devolve true se algo
+ * visível mudou (inclusive a descrição).
  */
-export function syncSkills(db: Db, names: readonly string[], now: number): boolean {
+export function syncSkills(db: Db, defs: readonly SkillDef[], now: number): boolean {
   const before = JSON.stringify(skillViews(db));
+  const names = defs.map((d) => d.name);
   transaction(db, () => {
     const insert = db.prepare(
       `INSERT OR IGNORE INTO skills (name, slot, installed, first_seen)
@@ -205,5 +345,6 @@ export function syncSkills(db: Db, names: readonly string[], now: number): boole
     if (names.length === 0) db.exec('UPDATE skills SET installed = 0');
     else db.prepare(`UPDATE skills SET installed = 0 WHERE name NOT IN (${names.map(() => '?').join(',')})`).run(...names);
   });
+  setSkillDescriptions(db, defs.map((d) => [d.name, d.description] as const));
   return JSON.stringify(skillViews(db)) !== before;
 }

@@ -23,6 +23,35 @@ export type Simulator = { start(intervalMs?: number): void; stop(): void; step(n
 
 type Kind = { name: string; inputModel?: string; resolvedModel?: string };
 
+/** Descrições fictícias dos agentes simulados (a pasta ~/.claude/agents nunca é lida na simulação). */
+export const SIM_AGENT_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  'sim-explorer': 'Simulação: explora o código e diz onde cada coisa fica.',
+  'sim-planner': 'Simulação: planeja tarefas grandes em passos menores.',
+  'sim-coder': 'Simulação: escreve e altera código seguindo o plano.',
+  'sim-reviewer': 'Simulação: revisa mudanças e aponta erros e riscos.',
+  'sim-tester': 'Simulação: roda os testes e conta o que falhou.',
+  'sim-docs': 'Simulação: escreve e atualiza a documentação.',
+  'sim-refactor': 'Simulação: reorganiza o código sem mudar o comportamento.',
+  'sim-security': 'Simulação: procura falhas de segurança e dados expostos.',
+  'sim-research': 'Simulação: pesquisa um assunto e resume o que achou.',
+  'sim-misc': 'Simulação: faz tarefas avulsas que não cabem nos outros tipos.',
+};
+
+/**
+ * Skills simuladas e suas descrições fictícias. null = sem descrição, como uma skill de plugin ou de
+ * projeto de verdade (fora de ~/.claude/skills), para a interface testar o estado vazio.
+ */
+export const SIM_SKILL_DESCRIPTIONS: Readonly<Record<string, string | null>> = {
+  'sim-pdf': 'Simulação: lê, junta e cria arquivos PDF.',
+  'sim-commit': 'Simulação: escreve a mensagem e faz o commit das mudanças.',
+  'sim-review': 'Simulação: revisa o código antes de integrar.',
+  'sim-deploy': 'Simulação: publica a versão nova num ambiente de teste.',
+  'sim-docx': 'Simulação: cria e edita documentos do Word.',
+  'sim-test-plan': 'Simulação: monta um plano de testes para a mudança.',
+  'sim-refactor-guide': 'Simulação: guia uma refatoração em passos seguros.',
+  'sim-plugin:lint': null,
+};
+
 /** Tipos fixos, com o modelo fixo de cada um. O último não tem modelo (desconhecido). */
 const KINDS: readonly Kind[] = [
   { name: 'sim-explorer', inputModel: 'haiku', resolvedModel: 'claude-haiku-5-5' },
@@ -40,8 +69,8 @@ const KINDS: readonly Kind[] = [
 const PROJECTS = ['sim-projeto-a', 'sim-projeto-b', 'sim-projeto-c'] as const;
 const TASK_TOOLS = ['Read', 'Edit', 'Write', 'Grep', 'Glob', 'Bash', 'Skill'] as const;
 const MAIN_TOOLS = ['Read', 'Grep', 'Glob', 'Edit', 'Bash', 'Skill', 'Skill'] as const;
-/** Skills fictícias (a ferramenta Skill chamada pelo agente principal e por subagentes). */
-const SKILLS = ['sim-pdf', 'sim-commit', 'sim-review', 'sim-deploy', 'sim-docx', 'sim-test-plan', 'sim-refactor-guide', 'sim-plugin:lint'] as const;
+/** Skills fictícias (a ferramenta Skill chamada pelo agente principal e por subagentes), na ordem do registro. */
+const SKILLS: readonly string[] = Object.keys(SIM_SKILL_DESCRIPTIONS);
 const FILE_TOOLS: readonly string[] = ['Read', 'Edit', 'Write'];
 const BASH_DESCRIPTIONS = ['sim: rodar testes', 'sim: listar arquivos', 'sim: checar tipos', 'sim: compilar', 'sim: ver status'];
 const TASK_VERBS = ['explorar', 'revisar', 'implementar', 'testar', 'documentar', 'refatorar'];

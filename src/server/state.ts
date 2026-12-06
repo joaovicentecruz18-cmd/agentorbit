@@ -1,5 +1,5 @@
 // Consultas puras sobre o banco, devolvendo os tipos do protocolo (snake_case → camelCase).
-import { catalogViews, skillViews } from '../core/catalog.ts';
+import { agentDescription, catalogViews, skillViews } from '../core/catalog.ts';
 import type { Db } from '../core/db.ts';
 import type { TaskStatus } from '../core/state-machine.ts';
 import type { AgentView, ClientConfig, FeedEvent, SessionView, Snapshot, TaskView } from '../shared/protocol.ts';
@@ -30,6 +30,7 @@ export function agentViews(db: Db, names?: readonly string[]): AgentView[] {
     name: r.name as string,
     model: r.model as AgentView['model'],
     modelSource: r.model_source as string | null,
+    description: agentDescription(db, r.name as string),
     seed: r.seed as number,
     orbitSlot: r.orbit_slot as number,
     firstSeen: r.first_seen as number,

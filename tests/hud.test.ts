@@ -9,7 +9,7 @@ const NOW = 5_000_000;
 
 function agent(name: string, slot: number, extra: Partial<AgentView> = {}): AgentView {
   return {
-    name, model: 'sonnet', modelSource: 'input', seed: slot + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
+    name, model: 'sonnet', modelSource: 'input', description: null, seed: slot + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
     lastErrorAt: null, totalTasks: 3, totalErrors: 0, running: 0, lastEventAt: NOW, ...extra,
   };
 }
@@ -37,7 +37,7 @@ function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
 function storeWith(s: Partial<Snapshot>): Store {
   const st = new Store();
   const msg: ServerMessage = {
-    type: 'hello', protocol: 3,
+    type: 'hello', protocol: 4,
     snapshot: {
       serverTime: NOW, simulate: false, config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
       agents: [], catalog: [], skills: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,
@@ -116,7 +116,7 @@ describe('selectors', () => {
   });
 
   it('beltRows e beltTooltip: alfabética, contagem e some quando vira planeta', () => {
-    const cat = (name: string, slot: number, model: AgentView['model'] = 'haiku') => ({ name, model, seed: slot, beltSlot: slot });
+    const cat = (name: string, slot: number, model: AgentView['model'] = 'haiku') => ({ name, model, description: null, seed: slot, beltSlot: slot });
     const st = storeWith({ catalog: [cat('zeta', 0), cat('alfa', 1, 'opus'), cat('meio', 2)], agents: [agent('meio', 0)] });
     expect(beltRows(st).map((r) => r.name)).toEqual(['alfa', 'zeta']);
     expect(beltRows(st)[0]!.model).toBe('opus');
@@ -134,7 +134,7 @@ describe('selectors', () => {
 
   it('skillRows e skillTooltip: ordem, textos e tooltip', () => {
     const sk = (name: string, slot: number, extra: Partial<SkillView> = {}): SkillView => ({
-      name, slot, installed: true, uses: 0, errors: 0, firstSeen: NOW - 9000, lastUsedAt: null, running: 0, ...extra,
+      name, description: null, slot, installed: true, uses: 0, errors: 0, firstSeen: NOW - 9000, lastUsedAt: null, running: 0, ...extra,
     });
     const st = storeWith({
       skills: [

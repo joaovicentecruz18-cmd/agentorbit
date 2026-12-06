@@ -13,7 +13,8 @@ import { createServer, type AgentOrbitServer } from '../src/server/server.ts';
 import type { ServerMessage } from '../src/shared/protocol.ts';
 import { row, tempDb, tempDir } from './helpers.ts';
 
-const CANARY = 'CANARIO_SECRETO_DESCRICAO_9f3a';
+const CANARY = 'CANARIO_SECRETO_CORPO_9f3a';
+const DESC_CANARY = 'Descricao em memoria 7c1e';
 
 function agentsDir(): string {
   const dir = join(tempDir('agentorbit-cat-'), 'agents');
@@ -33,14 +34,14 @@ describe('leitura do frontmatter', () => {
   };
 
   it('aceita aspas, CRLF e BOM', () => {
-    expect(read('---\nname: "Meu Agente"\nmodel: \'sonnet\'\n---\ncorpo')).toEqual({ name: 'Meu Agente', model: 'sonnet' });
-    expect(read('---\r\nname: crlf\r\nmodel: haiku\r\n---\r\n')).toEqual({ name: 'crlf', model: 'haiku' });
-    expect(read('﻿---\nname: bom\nmodel: opus\n---\n')).toEqual({ name: 'bom', model: 'opus' });
+    expect(read('---\nname: "Meu Agente"\nmodel: \'sonnet\'\n---\ncorpo')).toEqual({ name: 'Meu Agente', model: 'sonnet', description: null });
+    expect(read('---\r\nname: crlf\r\nmodel: haiku\r\n---\r\n')).toEqual({ name: 'crlf', model: 'haiku', description: null });
+    expect(read('﻿---\nname: bom\nmodel: opus\n---\n')).toEqual({ name: 'bom', model: 'opus', description: null });
   });
 
   it('sem frontmatter ou sem name usa o nome do arquivo', () => {
-    expect(read('só texto', 'solto.md')).toEqual({ name: 'solto', model: null });
-    expect(read('---\nmodel: haiku\n---\n', 'sem-nome.md')).toEqual({ name: 'sem-nome', model: 'haiku' });
+    expect(read('só texto', 'solto.md')).toEqual({ name: 'solto', model: null, description: null });
+    expect(read('---\nmodel: haiku\n---\n', 'sem-nome.md')).toEqual({ name: 'sem-nome', model: 'haiku', description: null });
   });
 
   it('modelo: inherit, ausente e desconhecido = null; id completo vira família', () => {
@@ -57,7 +58,7 @@ describe('leitura do frontmatter', () => {
 
   it('arquivo grande: lê só o início e ignora o que passa de 4 KB', () => {
     const big = `---\nname: grande\nmodel: haiku\n---\n${'x'.repeat(2_000_000)}`;
-    expect(read(big)).toEqual({ name: 'grande', model: 'haiku' });
+    expect(read(big)).toEqual({ name: 'grande', model: 'haiku', description: null });
     // bloco que só fecharia depois de 4 KB: model além do limite não é lido
     const late = `---\nname: tarde\n${'# c\n'.repeat(1500)}model: opus\n---\n`;
     expect(read(late)?.model).toBeNull();
@@ -69,7 +70,7 @@ describe('leitura do frontmatter', () => {
     put(dir, 'b.md', '---\nname: dup\nmodel: haiku\n---\n');
     put(dir, 'a.md', '---\nname: dup\nmodel: opus\n---\n');
     put(dir, 'nota.txt', '---\nname: txt\n---\n');
-    expect(readCatalogDir(dir)).toEqual([{ name: 'dup', model: 'opus' }]);
+    expect(readCatalogDir(dir)).toEqual([{ name: 'dup', model: 'opus', description: null }]);
   });
 });
 
@@ -79,8 +80,8 @@ describe('syncCatalog', () => {
     try {
       expect(syncCatalog(t.db, [{ name: 'zeta', model: null }, { name: 'alfa', model: 'haiku' }], 10)).toBe(true);
       expect(catalogViews(t.db)).toEqual([
-        { name: 'alfa', model: 'haiku', seed: fnv1a32('alfa'), beltSlot: 0 },
-        { name: 'zeta', model: null, seed: fnv1a32('zeta'), beltSlot: 1 },
+        { name: 'alfa', model: 'haiku', description: null, seed: fnv1a32('alfa'), beltSlot: 0 },
+        { name: 'zeta', model: null, description: null, seed: fnv1a32('zeta'), beltSlot: 1 },
       ]);
       expect(syncCatalog(t.db, [{ name: 'zeta', model: null }, { name: 'alfa', model: 'haiku' }, { name: 'beta', model: null }], 20)).toBe(true);
       expect(catalogViews(t.db).map((c) => [c.name, c.beltSlot])).toEqual([['alfa', 0], ['zeta', 1], ['beta', 2]]);
@@ -120,15 +121,20 @@ describe('syncCatalog', () => {
 });
 
 describe('privacidade', () => {
-  it('descrição e corpo nunca chegam ao banco', () => {
+  it('a descrição fica só em memória (nunca no banco) e o corpo nunca é lido', () => {
     const dir = agentsDir();
-    put(dir, 'x.md', `---\nname: x\ndescription: ${CANARY} descrição\nmodel: sonnet\n---\n${CANARY} corpo\n`);
+    put(dir, 'x.md', `---\nname: x\ndescription: ${DESC_CANARY}\nmodel: sonnet\n---\n${CANARY} corpo\n`);
     const t = tempDb();
     try {
       syncCatalog(t.db, readCatalogDir(dir) ?? [], 1);
       t.db.exec('PRAGMA wal_checkpoint(FULL)');
       const base = t.dir;
-      for (const f of readdirSync(base)) expect(readFileSync(join(base, f)).includes(CANARY)).toBe(false);
+      for (const f of readdirSync(base)) {
+        const bytes = readFileSync(join(base, f));
+        expect(bytes.includes(CANARY)).toBe(false);
+        expect(bytes.includes(DESC_CANARY)).toBe(false);
+      }
+      expect(catalogViews(t.db)[0]?.description).toBe(DESC_CANARY);
       expect(JSON.stringify(catalogViews(t.db))).not.toContain(CANARY);
     } finally {
       t.cleanup();
@@ -208,11 +214,12 @@ describe('servidor', () => {
     const claude = tempDir('agentorbit-claude-');
     const dir = join(claude, 'agents');
     mkdirSync(dir);
-    put(dir, 'um.md', `---\nname: um\ndescription: ${CANARY}\nmodel: haiku\n---\n`);
+    put(dir, 'um.md', `---\nname: um\ndescription: ${DESC_CANARY}\nmodel: haiku\n---\n${CANARY}\n`);
     const c = await boot(false, claude);
     const hello = await c.waitFor('hello');
-    expect(hello.protocol).toBe(3);
-    expect(hello.snapshot.catalog).toEqual([{ name: 'um', model: 'haiku', seed: fnv1a32('um'), beltSlot: 0 }]);
+    expect(hello.protocol).toBe(4);
+    expect(hello.snapshot.catalog).toEqual([{ name: 'um', model: 'haiku', description: DESC_CANARY, seed: fnv1a32('um'), beltSlot: 0 }]);
+    expect(JSON.stringify(hello)).not.toContain(CANARY);
     put(dir, 'dois.md', '---\nname: dois\n---\n');
     const msg = await c.waitFor('catalog');
     expect(msg.catalog.map((e) => [e.name, e.beltSlot])).toEqual([['um', 0], ['dois', 1]]);

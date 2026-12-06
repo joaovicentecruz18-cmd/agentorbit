@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { extractEvent, validateWireEvent } from '../hook/sanitize.mjs';
-import { readSkillName, readSkillsDir, skillViews, syncSkills } from '../src/core/catalog.ts';
+import { readSkillName, readSkillsDir, skillViews, syncSkills, type SkillDef } from '../src/core/catalog.ts';
 import { openDb, schemaVersion } from '../src/core/db.ts';
 import { applyEvent } from '../src/core/ingest.ts';
 import { MIGRATIONS } from '../src/core/migrations.ts';
@@ -17,6 +17,8 @@ import type { ServerMessage } from '../src/shared/protocol.ts';
 import { ev, row, rows, tempDb, tempDir } from './helpers.ts';
 
 const CANARY = 'CANARIO_ARGS_SECRETOS_77';
+/** Lista de skills "instaladas" só com nomes (sem descrição). */
+const defs = (...names: string[]): SkillDef[] => names.map((name) => ({ name }));
 const meta = { uid: 'u1', ts: 1_700_000_000_000 };
 const hook = (toolInput: unknown, strict = false, name = 'PreToolUse') =>
   extractEvent({ session_id: 's1', cwd: 'C:\\x\\app', hook_event_name: name, tool_name: 'Skill', tool_use_id: 'tu1', tool_input: toolInput }, { ...meta, strict });
@@ -122,17 +124,20 @@ describe('catálogo de skills', () => {
     if (text !== null) writeFileSync(join(dir, folder, 'SKILL.md'), text);
   };
 
-  it('lê só o name (ou a pasta); nunca a descrição nem o corpo', () => {
+  it('lê o name (ou a pasta) e a descrição; nunca o corpo', () => {
     const { dir } = skillsDir();
-    put(dir, 'pasta-a', `---\nname: "nome-a"\ndescription: ${CANARY}\n---\n${CANARY}`);
-    put(dir, 'pasta-b', `---\ndescription: ${CANARY}\n---\n`);
+    put(dir, 'pasta-a', `---\nname: "nome-a"\ndescription: Faz o A\n---\n${CANARY}`);
+    put(dir, 'pasta-b', `---\ndescription: Faz o B\n---\n`);
     put(dir, 'sem-arquivo', null);
     put(dir, 'sem-front', `# ${CANARY}`);
     put(dir, 'invalida', '---\nname: sk-abcdef123456\n---\n');
     writeFileSync(join(dir, 'solto.md'), 'x');
-    const names = readSkillsDir(dir)!;
-    expect(names.sort()).toEqual(['nome-a', 'pasta-b', 'sem-front']);
-    expect(JSON.stringify(names)).not.toContain(CANARY);
+    const found = readSkillsDir(dir)!;
+    expect(found.map((d) => d.name).sort()).toEqual(['nome-a', 'pasta-b', 'sem-front']);
+    expect(found.find((d) => d.name === 'nome-a')?.description).toBe('Faz o A');
+    expect(found.find((d) => d.name === 'pasta-b')?.description).toBe('Faz o B');
+    expect(found.find((d) => d.name === 'sem-front')?.description).toBeNull();
+    expect(JSON.stringify(found)).not.toContain(CANARY);
     expect(readSkillName(join(dir, 'pasta-a', 'SKILL.md'), 'x')).toBe('nome-a');
     expect(readSkillsDir(join(dir, 'nada'))).toEqual([]);
   });
@@ -140,14 +145,14 @@ describe('catálogo de skills', () => {
   it('removida: usada continua (installed=false), nunca usada sai; slot não muda', () => {
     const t = tempDb();
     try {
-      expect(syncSkills(t.db, ['a', 'b', 'c'], 10)).toBe(true);
-      expect(syncSkills(t.db, ['a', 'b', 'c'], 11)).toBe(false);
+      expect(syncSkills(t.db, defs('a', 'b', 'c'), 10)).toBe(true);
+      expect(syncSkills(t.db, defs('a', 'b', 'c'), 11)).toBe(false);
       applyEvent(t.db, ev('tool_start', { tool: 'Skill', skill: 'b', toolUseId: 'x' }));
-      expect(syncSkills(t.db, ['c'], 12)).toBe(true);
+      expect(syncSkills(t.db, defs('c'), 12)).toBe(true);
       expect(skillViews(t.db).map((s) => [s.name, s.slot, s.installed])).toEqual([['b', 1, false], ['c', 2, true]]);
-      syncSkills(t.db, ['c', 'a'], 13);
+      syncSkills(t.db, defs('c', 'a'), 13);
       expect(skillViews(t.db).map((s) => [s.name, s.slot, s.installed])).toEqual([['a', 0, true], ['b', 1, false], ['c', 2, true]]);
-      syncSkills(t.db, [], 14);
+      syncSkills(t.db, defs(), 14);
       expect(skillViews(t.db).map((s) => s.name)).toEqual(['b']);
     } finally {
       t.cleanup();
@@ -158,7 +163,7 @@ describe('catálogo de skills', () => {
     const t = tempDb();
     try {
       applyEvent(t.db, ev('tool_start', { tool: 'Skill', skill: 'pdf', toolUseId: 'x' }));
-      syncSkills(t.db, ['pdf', 'novo'], 5);
+      syncSkills(t.db, defs('pdf', 'novo'), 5);
       expect(skillViews(t.db).map((s) => [s.name, s.slot, s.installed, s.uses])).toEqual([['pdf', 0, true, 1], ['novo', 1, true, 0]]);
     } finally {
       t.cleanup();

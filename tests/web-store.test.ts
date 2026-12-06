@@ -6,7 +6,7 @@ const NOW = 2_000_000;
 
 function agent(name: string, slot: number, extra: Partial<AgentView> = {}): AgentView {
   return {
-    name, model: 'sonnet', modelSource: 'input', seed: slot * 7 + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
+    name, model: 'sonnet', modelSource: 'input', description: null, seed: slot * 7 + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
     lastErrorAt: null, totalTasks: 0, totalErrors: 0, running: 0, lastEventAt: NOW, ...extra,
   };
 }
@@ -30,7 +30,7 @@ function feed(extra: Partial<FeedEvent> = {}): FeedEvent {
 function hello(extra: Partial<Snapshot> = {}): ServerMessage {
   return {
     type: 'hello',
-    protocol: 3,
+    protocol: 4,
     snapshot: {
       serverTime: NOW, simulate: false,
       config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
@@ -98,7 +98,7 @@ describe('Store', () => {
 
   it('cinturão: instalados que ainda não são planeta, por beltSlot; sai no evento que cria o planeta', () => {
     const s = new Store();
-    const cat = (name: string, beltSlot: number) => ({ name, model: 'haiku' as const, seed: beltSlot + 11, beltSlot });
+    const cat = (name: string, beltSlot: number) => ({ name, model: 'haiku' as const, description: null, seed: beltSlot + 11, beltSlot });
     s.apply(hello({ agents: [agent('usado', 0)], catalog: [cat('zeta', 2), cat('usado', 0), cat('alfa', 1)] }), NOW);
     expect(s.beltAgents().map((c) => c.name)).toEqual(['alfa', 'zeta']);
     const events = collect(s);
@@ -141,7 +141,7 @@ describe('Store', () => {
 
   it('skills: hello, evento com skill nova (newSkills), lista inteira e snapshot antigo', () => {
     const sk = (name: string, slot: number, extra: Partial<SkillView> = {}): SkillView => ({
-      name, slot, installed: true, uses: 0, errors: 0, firstSeen: NOW - 1000, lastUsedAt: null, running: 0, ...extra,
+      name, description: null, slot, installed: true, uses: 0, errors: 0, firstSeen: NOW - 1000, lastUsedAt: null, running: 0, ...extra,
     });
     const s = new Store();
     s.apply(hello({ skills: [sk('b', 1), sk('a', 0)] }), NOW);

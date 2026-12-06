@@ -7,7 +7,17 @@ import { join, resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { catalogViews, readCatalogDir, readSkillsDir, skillViews, syncCatalog, syncSkills } from '../core/catalog.ts';
+import {
+  agentDescriptions,
+  catalogViews,
+  readCatalogDir,
+  readSkillsDir,
+  setAgentDescriptions,
+  setSkillDescriptions,
+  skillViews,
+  syncCatalog,
+  syncSkills,
+} from '../core/catalog.ts';
 import { openDb, type Db } from '../core/db.ts';
 import { applyEvent, reapStaleSkills, reapStaleTasks } from '../core/ingest.ts';
 import type { Paths } from '../core/paths.ts';
@@ -171,13 +181,24 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
     }
   }
 
-  // Catálogo dos agentes instalados. Nunca roda na simulação (dados reais fora do simulate.db).
+  // Catálogo dos agentes e das skills instalados (nome, modelo e descrição; a descrição só em memória).
+  // Nunca roda na simulação (dados reais fora do simulate.db).
   function refreshCatalog(broadcast = false): void {
     if (simulate || closed) return;
     try {
       const claudeHome = opts.claudeHome ?? (process.env.AGENTORBIT_CLAUDE_HOME || join(homedir(), '.claude'));
       const defs = readCatalogDir(join(claudeHome, 'agents'));
-      if (defs && syncCatalog(db, defs, now()) && broadcast) hub.broadcast({ type: 'catalog', catalog: catalogViews(db) });
+      if (defs) {
+        const before = agentDescriptions(db);
+        if (syncCatalog(db, defs, now()) && broadcast) {
+          hub.broadcast({ type: 'catalog', catalog: catalogViews(db) });
+          // planetas cuja descrição mudou: o AgentView carrega a descrição, então também sai de novo
+          const after = agentDescriptions(db);
+          const changed = [...new Set([...before.keys(), ...after.keys()])].filter((n) => before.get(n) !== after.get(n));
+          const planets = agentViews(db, changed);
+          if (planets.length > 0) hub.broadcast({ type: 'update', agents: planets, tasks: [] });
+        }
+      }
       const skills = readSkillsDir(join(claudeHome, 'skills'));
       if (skills && syncSkills(db, skills, now()) && broadcast) hub.broadcast({ type: 'skills', skills: skillViews(db) });
     } catch {
@@ -187,6 +208,12 @@ export function createServer(opts: ServerOptions): AgentOrbitServer {
 
   async function listen(): Promise<{ port: number }> {
     await ready;
+    if (simulate) {
+      // a pasta real nunca é lida na simulação: as descrições vêm dos agentes e skills fictícios
+      const sim = await import('./simulate.ts');
+      setAgentDescriptions(db, Object.entries(sim.SIM_AGENT_DESCRIPTIONS));
+      setSkillDescriptions(db, Object.entries(sim.SIM_SKILL_DESCRIPTIONS));
+    }
     await app.listen({ host: '127.0.0.1', port: opts.port });
     started = true;
     if (!simulate) {

@@ -11,7 +11,7 @@ const NOW = 9_000_000;
 
 function agent(name: string, slot: number, extra: Partial<AgentView> = {}): AgentView {
   return {
-    name, model: 'sonnet', modelSource: 'input', seed: slot + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
+    name, model: 'sonnet', modelSource: 'input', description: null, seed: slot + 1, orbitSlot: slot, firstSeen: NOW - 1000, lastSeen: NOW,
     lastErrorAt: null, totalTasks: 6, totalErrors: 0, running: 0, lastEventAt: NOW - 600_000, ...extra,
   };
 }
@@ -23,7 +23,7 @@ function session(id: string, extra: Partial<SessionView> = {}): SessionView {
 function storeWith(s: Partial<Snapshot>): Store {
   const st = new Store();
   const msg: ServerMessage = {
-    type: 'hello', protocol: 3,
+    type: 'hello', protocol: 4,
     snapshot: {
       serverTime: NOW, simulate: false, config: { idleAfterMs: 30_000, errorFlashMs: 4000, strict: false, maxMoonsPerPlanet: 8 },
       agents: [], catalog: [], skills: [], tasks: [], sessions: [], feed: [], projects: [], eventsPerMin: 0, ...s,

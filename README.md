@@ -124,7 +124,7 @@ O AgentOrbit grava **metadados**, nunca conteúdo. Cada hook passa por uma lista
 
 **É gravado:** horário; sessão; nome do projeto (só o nome da pasta); tipo de evento; nome da ferramenta; caminho **relativo** do arquivo dentro do projeto; só o host de URLs acessadas (sem caminho nem query); tipo e modelo do subagente; nome da skill usada; duração; status (concluída, erro, interrompida); a descrição curta que o próprio Claude dá às chamadas `Agent`/`Bash` (até 80 caracteres, sem quebras de linha, com segredos mascarados).
 
-**Da pasta `~/.claude/agents`** o servidor lê só o `name` e o `model` do cabeçalho de cada arquivo (primeiros 4 KB); a descrição e o resto do arquivo nunca são lidos para o banco. **De `~/.claude/skills`** lê só o `name` do `SKILL.md` de cada pasta. No modo simulação nenhuma das duas pastas é lida.
+**Da pasta `~/.claude/agents`** o servidor lê só o `name`, o `model` e a `description` do cabeçalho de cada arquivo (primeiros 4 KB); o resto do arquivo nunca é lido. **De `~/.claude/skills`** lê só o `name` e a `description` do `SKILL.md` de cada pasta. A descrição fica só na memória do servidor (para o HUD explicar a função de cada agente e skill) e nunca vai para o banco. No modo simulação nenhuma das duas pastas é lida.
 
 **Skills:** quando o Claude usa uma skill, fica só o nome dela (`tool_input.skill`). Os argumentos (`args`) são texto livre e nunca são lidos. O nome da skill continua no modo estrito, como o tipo do subagente.
 
