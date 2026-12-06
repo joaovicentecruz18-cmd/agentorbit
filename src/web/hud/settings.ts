@@ -1,4 +1,4 @@
-// Aba Ajustes: qualidade, nomes na cena, modo estrito, ociosidade e atalhos.
+// Painel Ajustes: qualidade, nomes na cena, modo estrito, ociosidade e atalhos.
 import type { ClientConfig, ConfigPatch, ConfigResponse } from '../../shared/protocol.ts';
 import type { QualityMode } from '../scene/quality.ts';
 import type { Store } from '../state/store.ts';
@@ -27,7 +27,7 @@ const SHORTCUTS: [string, string][] = [
   ['Espaço', 'pausar ou continuar a animação'],
   ['H', 'esconder ou mostrar o HUD'],
   ['1–9', 'focar o planeta correspondente'],
-  ['Esc', 'voltar à visão geral'],
+  ['Esc', 'fechar o painel aberto ou voltar à visão geral'],
   ['F', 'mostrar ou esconder o FPS'],
   ['Clique', 'voar até o planeta (ou o planeta da lua)'],
   ['Duplo clique', 'voltar à visão geral'],
@@ -38,7 +38,7 @@ export type SettingsPanel = Panel & {
   syncConfig(persisted?: boolean): void;
   /** Atualiza controles que dependem de prefs (ex.: quando mudam por fora). */
   syncPrefs(prefs: Prefs): void;
-  /** Atualiza nível efetivo e FPS (chamado ~1×/s com a aba visível). */
+  /** Atualiza nível efetivo e FPS (chamado ~1×/s com o painel visível). */
   refreshLive(): void;
 };
 

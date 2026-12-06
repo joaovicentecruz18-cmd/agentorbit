@@ -1,4 +1,4 @@
-// Modelo do feed: junta o começo e o fim da mesma chamada e marca onde o ator ou a hora mudam.
+// Modelo do feed: junta o começo e o fim da mesma chamada e marca onde a hora muda.
 // Puro (sem DOM): testado em tests/hud-visual.test.ts. Nada é inventado: só esconde linhas
 // redundantes e calcula quais rótulos mostrar.
 import type { FeedEvent } from '../../shared/protocol.ts';
@@ -42,18 +42,17 @@ export function hiddenStarts(newestFirst: readonly FeedEvent[]): Set<string> {
 }
 
 export type FeedMark = {
-  /** Primeira linha de uma sequência do mesmo ator: mostra o nome dele. */
-  lead: boolean;
   /** Mostra a hora: na primeira linha e sempre que o minuto muda em relação à linha de cima. */
   showTime: boolean;
 };
 
-/** Marcas por linha (mais nova primeiro): o ator só aparece quando muda e a hora só quando o minuto muda. */
+/**
+ * Marcas por linha (mais nova primeiro): a hora só aparece quando o minuto muda. O ator não entra
+ * aqui: cada linha traz o seu, discreto, e não há linha de cabeçalho por ator.
+ */
 export function feedMarks(newestFirst: readonly FeedEvent[]): FeedMark[] {
   return newestFirst.map((e, i) => {
     const prev = i > 0 ? (newestFirst[i - 1] as FeedEvent) : null;
-    const lead = prev === null || prev.agent !== e.agent;
-    const showTime = prev === null || Math.floor(prev.ts / 60_000) !== Math.floor(e.ts / 60_000);
-    return { lead, showTime };
+    return { showTime: prev === null || Math.floor(prev.ts / 60_000) !== Math.floor(e.ts / 60_000) };
   });
 }

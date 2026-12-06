@@ -1,9 +1,9 @@
-// Abas Agentes, Sessões e Histórico da barra lateral.
+// Painéis do menu lateral: Agentes, Skills, Sessões e Histórico (Ajustes fica em settings.ts).
 import type { Store } from '../state/store.ts';
 import { h, replaceKeepFocus } from './dom.ts';
-import { agentSummary, formatAgo, formatClock, formatDuration, modelLabel, TASK_STATUS_LABEL } from './format.ts';
+import { agentSummary, formatAgo, formatClock, historyLabels, modelLabel, TASK_STATUS_LABEL } from './format.ts';
 import { pluralize } from './friendly.ts';
-import { agentRows, beltRows, historyRows, isWorking, orderAgentRows, projectOptions, sessionRows, skillRows, type AgentRow } from './selectors.ts';
+import { agentRows, beltRows, historyRows, isWorking, orderAgentRows, projectOptions, sessionRows, skillRows, type AgentRow, type DescriptionView } from './selectors.ts';
 import type { SceneControls } from './types.ts';
 
 export type Panel = {
@@ -14,6 +14,62 @@ export type Panel = {
 
 function emptyMsg(text: string): HTMLElement {
   return h('p', { cls: 'hud-empty', text });
+}
+
+const SKILL_ORIGIN_INSTALLED = 'instalada em ~/.claude/skills';
+const SKILL_ORIGIN_OTHER = 'plugin ou projeto (não está em ~/.claude/skills)';
+
+/**
+ * "Um aberto por vez" de um painel: guarda o NOME aberto (a lista se refaz a cada mudança, mas o nome continua
+ * valendo) e quem acabou de abrir, que é o único a animar (as refeitas seguintes não piscam).
+ */
+type OpenState = { readonly open: string | null; readonly fresh: string | null; toggle(name: string): void; settle(): void };
+
+function createOpenState(): OpenState {
+  let open: string | null = null;
+  let fresh: string | null = null;
+  return {
+    get open() {
+      return open;
+    },
+    get fresh() {
+      return fresh;
+    },
+    toggle(name) {
+      open = open === name ? null : name;
+      fresh = open;
+    },
+    settle() {
+      fresh = null;
+    },
+  };
+}
+
+/** Aviso de "sem descrição": o que está entre crases vira <code>. Só para as mensagens fixas, nunca para texto do servidor. */
+function noticeNodes(text: string): Array<string | HTMLElement> {
+  return text.split('`').map((part, i) => (i % 2 === 1 ? h('code', { text: part }) : part));
+}
+
+/** Bloco da descrição, logo abaixo da linha. O texto do servidor entra só por textContent. */
+function descBlock(id: string, d: DescriptionView, fresh: boolean): HTMLElement {
+  const p = h('p', { cls: d.empty ? 'desc-text is-empty' : 'desc-text' });
+  if (d.empty) p.append(...noticeNodes(d.text));
+  else p.textContent = d.text;
+  return h('div', { cls: fresh ? 'desc-block is-opening' : 'desc-block', attrs: { id } }, h('div', { cls: 'desc-body' }, p));
+}
+
+/**
+ * Linha clicável + (se for a aberta) o bloco da descrição embaixo. A linha ganha aria-expanded e aria-controls;
+ * o bloco só existe no DOM enquanto está aberto.
+ */
+function withDescription(btn: HTMLButtonElement, name: string, id: string, d: DescriptionView, st: OpenState): HTMLElement {
+  const open = st.open === name;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-controls', id);
+  if (open) btn.classList.add('is-open');
+  const item = h('div', { cls: 'hud-item' }, btn);
+  if (open) item.append(descBlock(id, d, st.fresh === name));
+  return item;
 }
 
 /**
@@ -35,7 +91,7 @@ function agentRowEl(r: AgentRow): HTMLButtonElement {
     {
       cls: `hud-row agent-row ${isWorking(r.status) ? 'is-working' : 'is-idle'}`,
       title: [summary, shortcut].filter(Boolean).join(' · '),
-      attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o planeta ${r.name}. ${[summary, shortcut].filter(Boolean).join('. ')}` },
+      attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o planeta ${r.name} e mostrar ou esconder a descrição. ${[summary, shortcut].filter(Boolean).join('. ')}` },
     },
     h(
       'span',
@@ -55,15 +111,12 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
   const toggle = h('button', { cls: 'belt-toggle', attrs: { type: 'button', 'aria-controls': 'belt-list', 'aria-expanded': 'true' } });
   const beltSection = h('section', { cls: 'belt-section' }, toggle, beltList);
   beltSection.hidden = true;
-  const skillList = h('div', { cls: 'hud-list belt-list', attrs: { id: 'skill-list' } });
-  const skillToggle = h('button', { cls: 'belt-toggle', attrs: { type: 'button', 'aria-controls': 'skill-list', 'aria-expanded': 'true' } });
-  const skillSection = h('section', { cls: 'belt-section skill-section' }, skillToggle, skillList);
-  const el = h('div', { cls: 'hud-panel-inner' }, list, skillSection, beltSection);
-  let skillOpen = true;
-  let skillSig = '';
+  const el = h('div', { cls: 'hud-panel-inner' }, list, beltSection);
   let beltOpen = true;
   let beltDirty = true;
   let lastSig = '';
+  // um só agente com a descrição aberta no painel inteiro (planetas e "Disponíveis" juntos)
+  const descOpen = createOpenState();
 
   // a lista do cinturão só se refaz quando o catálogo ou o conjunto de planetas muda
   store.subscribe((e) => {
@@ -75,46 +128,13 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
     panel.render(Date.now());
   });
 
-  skillToggle.addEventListener('click', () => {
-    skillOpen = !skillOpen;
-    skillSig = '';
+  /** Abre (ou fecha) a descrição do agente; as duas listas se refazem porque o aberto pode estar em qualquer uma. */
+  function toggleDescription(name: string): void {
+    descOpen.toggle(name);
+    lastSig = '';
+    beltDirty = true;
     panel.render(Date.now());
-  });
-
-  function renderSkills(now: number): void {
-    const rows = skillRows(store, now);
-    const sig = JSON.stringify([skillOpen, rows]);
-    if (sig === skillSig) return;
-    skillSig = sig;
-    skillToggle.setAttribute('aria-expanded', String(skillOpen));
-    skillToggle.replaceChildren(h('span', { cls: 'chev', text: '▾', attrs: { 'aria-hidden': 'true' } }), h('span', { text: `Skills (${rows.length})` }));
-    skillList.hidden = !skillOpen;
-    if (!skillOpen) return;
-    if (rows.length === 0) {
-      replaceKeepFocus(skillList, [emptyMsg('Nenhuma skill instalada ou usada ainda. As skills ficam em ~/.claude/skills.')]);
-      return;
-    }
-    replaceKeepFocus(
-      skillList,
-      rows.map((r) => {
-        const errs = r.errors > 0 ? `${r.errors} ${r.errors === 1 ? 'erro' : 'erros'}` : '';
-        const label = `Focar a skill ${r.name}, ${r.sub}${r.installed ? '' : ', plugin ou projeto'}${errs ? `, ${errs}` : ''}`;
-        const btn = h(
-          'button',
-          { cls: 'hud-row belt-row skill-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': label } },
-          h(
-            'span',
-            { cls: 'row-head' },
-            r.running > 0 ? h('span', { cls: 'status-dot s-active', attrs: { 'aria-hidden': 'true' } }) : null,
-            h('span', { cls: 'row-title', text: r.name, title: r.name }),
-            r.installed ? null : h('span', { cls: 'skill-tag', text: 'plugin ou projeto', title: 'Não está em ~/.claude/skills' }),
-          ),
-          h('span', { cls: 'row-sub' }, r.sub, errs ? ' · ' : null, errs ? h('span', { cls: 'sub-err', text: errs }) : null),
-        );
-        btn.addEventListener('click', () => scene.focusSkill(r.name));
-        return btn;
-      }),
-    );
+    descOpen.settle();
   }
 
   function renderBelt(): void {
@@ -122,22 +142,31 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
     beltDirty = false;
     const rows = beltRows(store);
     beltSection.hidden = rows.length === 0;
-    if (rows.length === 0) return;
+    if (rows.length === 0) {
+      beltList.replaceChildren(); // sem linhas velhas escondidas (nem blocos de descrição abertos) no DOM
+      return;
+    }
     toggle.setAttribute('aria-expanded', String(beltOpen));
     toggle.replaceChildren(h('span', { cls: 'chev', text: '▾', attrs: { 'aria-hidden': 'true' } }), h('span', { text: `Disponíveis — nunca usados (${rows.length})` }));
     beltList.hidden = !beltOpen;
-    if (!beltOpen) return;
+    if (!beltOpen) {
+      beltList.replaceChildren();
+      return;
+    }
     replaceKeepFocus(
       beltList,
-      rows.map((r) => {
+      rows.map((r, i) => {
         const btn = h(
           'button',
-          { cls: 'hud-row belt-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o agente ${r.name}, nunca usado` } },
+          { cls: 'hud-row belt-row', attrs: { type: 'button', 'data-key': r.name, 'aria-label': `Focar o agente ${r.name}, nunca usado, e mostrar ou esconder a descrição` } },
           h('span', { cls: 'row-head' }, h('span', { cls: 'row-title', text: r.name, title: r.name })),
           h('span', { cls: 'row-sub', text: `${modelLabel(r.model)} · nunca usado` }),
         );
-        btn.addEventListener('click', () => scene.focusAgent(r.name));
-        return btn;
+        btn.addEventListener('click', () => {
+          scene.focusAgent(r.name);
+          toggleDescription(r.name);
+        });
+        return withDescription(btn, r.name, `ao-desc-belt-${i}`, r.description, descOpen);
       }),
     );
   }
@@ -146,10 +175,9 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
     el,
     render(now) {
       renderBelt();
-      renderSkills(now);
       const rows = orderAgentRows(agentRows(store, now));
       // a assinatura ignora o horário do último evento: só refaz a lista quando algo visível muda
-      const sig = JSON.stringify(rows.map(({ lastEventAt: _t, ...r }) => r));
+      const sig = JSON.stringify([descOpen.open, rows.map(({ lastEventAt: _t, ...r }) => r)]);
       if (sig === lastSig) return;
       lastSig = sig;
       if (rows.length === 0) {
@@ -158,10 +186,68 @@ export function createAgentsPanel(store: Store, scene: SceneControls): Panel {
       }
       replaceKeepFocus(
         list,
-        rows.map((r) => {
+        rows.map((r, i) => {
           const btn = agentRowEl(r);
-          btn.addEventListener('click', () => scene.focusAgent(r.name));
-          return btn;
+          btn.addEventListener('click', () => {
+            scene.focusAgent(r.name);
+            toggleDescription(r.name);
+          });
+          return withDescription(btn, r.name, `ao-desc-agent-${i}`, r.description, descOpen);
+        }),
+      );
+    },
+  };
+  return panel;
+}
+
+/** Skills instaladas e usadas: assunto próprio do menu (antes era uma seção da aba Agentes). */
+export function createSkillsPanel(store: Store, scene: SceneControls): Panel {
+  const count = h('p', { cls: 'hud-count' });
+  const list = h('div', { cls: 'hud-list' });
+  const el = h('div', { cls: 'hud-panel-inner' }, count, list);
+  let lastSig = '';
+  // uma só skill com a descrição aberta; o nome sobrevive às atualizações da lista
+  const descOpen = createOpenState();
+  const panel: Panel = {
+    el,
+    render(now) {
+      const rows = skillRows(store, now);
+      const sig = JSON.stringify([descOpen.open, rows]);
+      if (sig === lastSig) return;
+      lastSig = sig;
+      count.hidden = rows.length === 0;
+      count.textContent = pluralize(rows.length, 'skill', 'skills');
+      if (rows.length === 0) {
+        replaceKeepFocus(list, [emptyMsg('Nenhuma skill instalada ou usada ainda. As skills ficam em ~/.claude/skills.')]);
+        return;
+      }
+      // a etiqueta de origem só informa quando a lista mistura origens; senão a origem fica na dica (title)
+      const mixedOrigins = rows.some((r) => r.installed) && rows.some((r) => !r.installed);
+      replaceKeepFocus(
+        list,
+        rows.map((r, i) => {
+          const errs = r.errors > 0 ? `${r.errors} ${r.errors === 1 ? 'erro' : 'erros'}` : '';
+          const label = `Focar a skill ${r.name}, ${r.sub}${r.installed ? '' : ', plugin ou projeto'}${errs ? `, ${errs}` : ''}, e mostrar ou esconder a descrição`;
+          const btn = h(
+            'button',
+            { cls: 'hud-row belt-row skill-row', title: `${r.name}: ${r.installed ? SKILL_ORIGIN_INSTALLED : SKILL_ORIGIN_OTHER}`, attrs: { type: 'button', 'data-key': r.name, 'aria-label': label } },
+            h(
+              'span',
+              { cls: 'row-head' },
+              r.running > 0 ? h('span', { cls: 'status-dot s-active', attrs: { 'aria-hidden': 'true' } }) : null,
+              h('span', { cls: 'row-title', text: r.name }),
+              mixedOrigins && !r.installed ? h('span', { cls: 'skill-tag', text: 'plugin ou projeto' }) : null,
+            ),
+            h('span', { cls: 'row-sub' }, r.sub, errs ? ' · ' : null, errs ? h('span', { cls: 'sub-err', text: errs }) : null),
+          );
+          btn.addEventListener('click', () => {
+            scene.focusSkill(r.name);
+            descOpen.toggle(r.name);
+            lastSig = '';
+            panel.render(Date.now());
+            descOpen.settle();
+          });
+          return withDescription(btn, r.name, `ao-desc-skill-${i}`, r.description, descOpen);
         }),
       );
     },
@@ -205,7 +291,8 @@ export function createSessionsPanel(store: Store, onProject: (project: string | 
       if (sig === lastSig) return;
       lastSig = sig;
       if (rows.length === 0) {
-        replaceKeepFocus(list, [emptyMsg('Aguardando atividade do Claude Code')]);
+        // a frase "Aguardando atividade…" já aparece no centro da tela
+        replaceKeepFocus(list, [emptyMsg('Nenhuma sessão ainda.')]);
         return;
       }
       replaceKeepFocus(
@@ -219,7 +306,8 @@ export function createSessionsPanel(store: Store, onProject: (project: string | 
               { cls: 'row-head' },
               h('span', { cls: `status-dot sess-${r.state}`, attrs: { 'aria-hidden': 'true' } }),
               h('span', { cls: 'row-title', text: r.project ?? 'projeto desconhecido', title: r.project ?? 'projeto desconhecido' }),
-              h('span', { cls: `row-tag tag-${r.state}`, text: r.state }),
+              // "ativa" já é o ponto verde: fica só para leitores de tela; "ociosa" e "encerrada" têm etiqueta
+              r.state === 'ativa' ? h('span', { cls: 'sr-only', text: 'ativa' }) : h('span', { cls: `row-tag tag-${r.state}`, text: r.state }),
             ),
             h('span', { cls: 'row-sub', text: [`início ${formatAgo(r.startedAt, srv)}`, r.model ? modelLabel(r.model) : null].filter(Boolean).join(' · ') }),
             r.runningTasks > 0 ? h('span', { cls: 'row-sub sub-live', text: `${r.runningTasks} ${r.runningTasks === 1 ? 'tarefa em execução' : 'tarefas em execução'}` }) : null,
@@ -250,16 +338,19 @@ export function createHistoryPanel(store: Store): Panel {
         list,
         rows.map((t) => {
           const open = expanded.has(t.id);
+          const lb = historyLabels(t, srv);
+          // etiqueta só quando informa algo (erro ou interrompida); "concluída" fica no aria-label
+          const bad = t.status === 'error' || t.status === 'interrupted';
           const btn = h(
             'button',
-            { cls: 'hud-row history-row', attrs: { type: 'button', 'data-key': t.id, 'aria-expanded': String(open) } },
+            { cls: 'hud-row history-row', attrs: { type: 'button', 'data-key': t.id, 'aria-expanded': String(open), 'aria-label': lb.aria } },
             h(
               'span',
               { cls: 'row-head' },
-              h('span', { cls: 'row-title', text: t.agent, title: t.agent }),
-              h('span', { cls: `row-tag tag-${t.status}${t.status === 'error' ? ' err' : ''}`, text: TASK_STATUS_LABEL[t.status] }),
+              h('span', { cls: 'row-title', text: lb.title, title: lb.title }),
+              bad ? h('span', { cls: `row-tag tag-${t.status} err`, text: TASK_STATUS_LABEL[t.status] }) : null,
             ),
-            h('span', { cls: 'row-sub', text: `${t.project ?? 'projeto desconhecido'} · ${formatDuration(t.durationMs)} · ${formatAgo(t.endedAt ?? t.lastEventAt, srv)}` }),
+            h('span', { cls: 'row-sub clip', text: lb.sub, title: lb.sub }),
           );
           btn.addEventListener('click', () => {
             if (expanded.has(t.id)) expanded.delete(t.id);

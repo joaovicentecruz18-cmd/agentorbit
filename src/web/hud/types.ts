@@ -29,7 +29,7 @@ export type HudOptions = {
   prefs: Prefs;
   /**
    * O HUD chama com as preferências novas quando o usuário muda algo
-   * (qualidade, nomes, aba, painel aberto/fechado, filtro de projeto).
+   * (qualidade, nomes, menu e painel abertos ou fechados, filtro de projeto).
    * main.ts aplica (qualidade, rótulos, filtro no store) e salva no localStorage.
    */
   onPrefsChange(next: Prefs): void;

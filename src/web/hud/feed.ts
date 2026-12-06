@@ -1,10 +1,10 @@
 // Feed de atividades (direita). Atualização em lote e reaproveitamento dos nós.
-// O ator só aparece quando muda, a hora só quando o minuto muda, e o começo e o fim da mesma
-// chamada viram uma linha só (ver feed-model.ts).
+// Uma linha por ação, com o ator discreto na própria linha; a hora só aparece quando o minuto muda,
+// e o começo e o fim da mesma chamada viram uma linha só (ver feed-model.ts).
 import type { FeedEvent } from '../../shared/protocol.ts';
 import { feedMarks, hiddenStarts } from './feed-model.ts';
 import { h, truncate } from './dom.ts';
-import { describeEvent, formatClock, formatClockShort, formatDuration } from './format.ts';
+import { describeEvent, feedActor, formatClock, formatClockShort, formatDuration } from './format.ts';
 import { feedIcon } from './icons.ts';
 import { FEED_VIEW_LIMIT, feedRows } from './selectors.ts';
 import type { HudOptions } from './types.ts';
@@ -26,7 +26,8 @@ export type Feed = {
 export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void): Feed {
   const { store, scene } = opts;
   const list = h('ul', { cls: 'feed-list', attrs: { 'aria-label': 'Atividades recentes' } });
-  const empty = h('p', { cls: 'hud-empty', text: 'Aguardando atividade do Claude Code' });
+  // "Aguardando atividade do Claude Code" já aparece no centro da tela (#empty): aqui, outra frase
+  const empty = h('p', { cls: 'hud-empty', text: 'As ações vão aparecer aqui.' });
   const toggle = h('button', { cls: 'feed-toggle', attrs: { type: 'button', 'aria-controls': 'ao-feed-body' } });
   const body = h('div', { cls: 'feed-body', attrs: { id: 'ao-feed-body', tabindex: '0', role: 'region', 'aria-label': 'Atividades recentes' } }, empty, list);
   const el = h('section', { cls: 'hud-feed', attrs: { 'aria-label': 'Feed de atividades' } }, h('div', { cls: 'feed-head' }, h('span', { cls: 'feed-title', text: 'Atividade' }), toggle), body);
@@ -39,13 +40,23 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
 
   function build(ev: FeedEvent, animate: boolean): HTMLElement {
     const d = describeEvent(ev);
+    const actor = feedActor(ev);
     const detail = d.detail ? truncate(d.detail, DETAIL_MAX) : '';
     const slow = ev.kind === 'tool_end' && ev.durationMs !== null && ev.durationMs >= SLOW_MS ? formatDuration(ev.durationMs) : '';
-    const full = [d.who, d.what, d.flag, d.detail, slow, formatClock(ev.ts)].filter(Boolean).join(' · ');
+    const full = [actor.name, d.what, d.flag, d.detail, slow, formatClock(ev.ts)].filter(Boolean).join(' · ');
     const inner: Node[] = [h('span', { cls: 'f-time', text: formatClockShort(ev.ts) }), feedIcon(d.icon), h('span', { cls: 'f-what', text: d.what })];
     if (d.flag) inner.push(h('span', { cls: 'f-flag', text: d.flag }));
     if (detail) inner.push(h('span', { cls: 'f-detail', text: detail }));
     if (slow) inner.push(h('span', { cls: 'f-took', text: slow }));
+    // quem fez, discreto e na própria linha; o nome curto fica oculto de leitores de tela, que leem o completo
+    inner.push(
+      h(
+        'span',
+        { cls: `f-actor${actor.main ? ' main' : ''}` },
+        h('span', { cls: 'f-actor-name', text: actor.short, attrs: { 'aria-hidden': 'true' } }),
+        h('span', { cls: 'sr-only', text: actor.name }),
+      ),
+    );
     if (d.state) inner.push(h('span', { cls: 'sr-only', text: d.state }));
     let row: HTMLElement;
     if (ev.agent) {
@@ -55,7 +66,7 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
     } else {
       row = h('div', { cls: `feed-row static tone-${d.tone}`, title: full }, ...inner);
     }
-    const li = h('li', { cls: `feed-item${animate ? ' fresh' : ''}` }, h('div', { cls: `f-actor${ev.agent ? '' : ' main'}`, text: d.who }), row);
+    const li = h('li', { cls: `feed-item${animate ? ' fresh' : ''}` }, row);
     if (animate) li.addEventListener('animationend', () => li.classList.remove('fresh'), { once: true });
     return li;
   }
@@ -90,7 +101,6 @@ export function createFeed(opts: HudOptions, onToggle: (open: boolean) => void):
       if (n === ref) ref = ref.nextSibling;
       else list.insertBefore(n, ref);
       const m = marks[i];
-      n.classList.toggle('lead', m?.lead ?? true);
       n.classList.toggle('show-time', m?.showTime ?? true);
     }
     if (rows.length > 0) primed = true;

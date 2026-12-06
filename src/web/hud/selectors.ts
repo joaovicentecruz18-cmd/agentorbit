@@ -9,6 +9,56 @@ import { summaryText } from './friendly.ts';
 export const HISTORY_LIMIT = 50;
 export const FEED_VIEW_LIMIT = 60;
 
+/** Descrição de um agente ou de uma skill, pronta para o painel: `empty` = não há texto do servidor, `text` é o aviso. */
+export type DescriptionView = { text: string; empty: boolean };
+
+export const NO_DESCRIPTION = 'Sem descrição.';
+/** Agente instalado em ~/.claude/agents sem `description:` no frontmatter. Os trechos entre crases viram <code> na tela. */
+export const NO_DESCRIPTION_AGENT_FILE = 'Sem descrição. Adicione `description:` no arquivo do agente.';
+/** Skill que não está em ~/.claude/skills (plugin ou projeto): o servidor nunca lê a descrição dela. */
+export const NO_DESCRIPTION_SKILL_OTHER = 'Sem descrição (skill de plugin ou de projeto).';
+/** Tamanho máximo da linha "Função" na dica da cena; o texto completo fica no painel. */
+export const TOOLTIP_DESCRIPTION_MAX = 120;
+
+/** Texto vazio ou só espaços (ou um servidor mais antigo, sem o campo) vira null. */
+function realText(d: string | null | undefined): string | null {
+  if (typeof d !== 'string') return null;
+  const t = d.trim();
+  return t === '' ? null : t;
+}
+
+/**
+ * Descrição de um agente (planeta ou do cinturão). Vem do próprio `AgentView` e, na falta dela, do catálogo.
+ * Sem texto: se o agente está em ~/.claude/agents o aviso diz como resolver; fora de lá (embutido, de plugin ou
+ * de projeto) o arquivo não é nosso e o aviso fica só no "Sem descrição.".
+ */
+export function agentDescriptionView(store: Store, name: string): DescriptionView {
+  const text = realText(store.agents.get(name)?.description) ?? realText(store.catalog.get(name)?.description);
+  if (text !== null) return { text, empty: false };
+  return { text: store.catalog.has(name) ? NO_DESCRIPTION_AGENT_FILE : NO_DESCRIPTION, empty: true };
+}
+
+/** Descrição de uma skill; sem texto, o aviso depende de ela estar instalada em ~/.claude/skills. */
+export function skillDescriptionView(k: Pick<SkillView, 'description' | 'installed'>): DescriptionView {
+  const text = realText(k.description);
+  if (text !== null) return { text, empty: false };
+  return { text: k.installed ? NO_DESCRIPTION : NO_DESCRIPTION_SKILL_OTHER, empty: true };
+}
+
+/**
+ * Linha "Função" da dica da cena: só quando há descrição de verdade (sem aviso de vazio, para a dica ficar pequena),
+ * cortada com reticências, de preferência numa palavra inteira.
+ */
+export function tooltipDescription(d: DescriptionView, max = TOOLTIP_DESCRIPTION_MAX): string | null {
+  if (d.empty) return null;
+  if (d.text.length <= max) return d.text;
+  let cut = d.text.slice(0, max - 1);
+  const code = cut.charCodeAt(cut.length - 1);
+  if (code >= 0xd800 && code <= 0xdbff) cut = cut.slice(0, -1); // não deixa meio emoji no corte
+  const space = cut.lastIndexOf(' ');
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 export type AgentRow = {
   name: string;
   model: AgentView['model'];
@@ -20,6 +70,7 @@ export type AgentRow = {
   /** Tecla de atalho (1–9) ou null. */
   key: number | null;
   lastEventAt: number;
+  description: DescriptionView;
 };
 
 /** Agentes na ordem das órbitas, com o estado visual e o atalho 1–9. */
@@ -33,6 +84,7 @@ export function agentRows(store: Store, localNow: number): AgentRow[] {
     totalErrors: a.totalErrors,
     key: i < 9 ? i + 1 : null,
     lastEventAt: a.lastEventAt,
+    description: agentDescriptionView(store, a.name),
   }));
 }
 
@@ -47,13 +99,13 @@ export function orderAgentRows<T extends { status: AgentStatus }>(rows: readonly
   return [...rows.filter((r) => isWorking(r.status)), ...rows.filter((r) => !isWorking(r.status))];
 }
 
-export type BeltRow = { name: string; model: AgentView['model'] };
+export type BeltRow = { name: string; model: AgentView['model']; description: DescriptionView };
 
 /** Instalados que nunca rodaram (cinturão), em ordem alfabética. */
 export function beltRows(store: Store): BeltRow[] {
   return store
     .beltAgents()
-    .map((c) => ({ name: c.name, model: c.model }))
+    .map((c) => ({ name: c.name, model: c.model, description: agentDescriptionView(store, c.name) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 }
 
@@ -69,7 +121,7 @@ export function beltTooltip(store: Store, name: string): { title: string; model:
   };
 }
 
-export type SkillRow = { name: string; installed: boolean; uses: number; errors: number; running: number; sub: string };
+export type SkillRow = { name: string; installed: boolean; uses: number; errors: number; running: number; sub: string; description: DescriptionView };
 
 /** Texto "3 usos · último há 2 min" ou "instalada · nunca usada". */
 function skillSub(k: SkillView, now: number): string {
@@ -84,7 +136,15 @@ export function skillRows(store: Store, localNow: number): SkillRow[] {
   const all = [...store.skills.values()];
   const used = all.filter((k) => k.lastUsedAt !== null).sort((a, b) => (b.lastUsedAt as number) - (a.lastUsedAt as number) || a.name.localeCompare(b.name, 'pt-BR'));
   const unused = all.filter((k) => k.lastUsedAt === null).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  return [...used, ...unused].map((k) => ({ name: k.name, installed: k.installed, uses: k.uses, errors: k.errors, running: k.running, sub: skillSub(k, now) }));
+  return [...used, ...unused].map((k) => ({
+    name: k.name,
+    installed: k.installed,
+    uses: k.uses,
+    errors: k.errors,
+    running: k.running,
+    sub: skillSub(k, now),
+    description: skillDescriptionView(k),
+  }));
 }
 
 export type SkillTooltip = { title: string; origin: string; uses: string; errors: string; lastUse: string; running: boolean };
@@ -173,12 +233,10 @@ export function openSessions(store: Store, localNow: number): number {
 
 export type SessionTooltip = { title: string; project: string; started: string; lastEvent: string; state: 'ativa' | 'ociosa' };
 
-function sinceText(ts: number, now: number, verb: string): string {
-  const ago = formatAgo(ts, now);
-  return ago === 'agora' ? `${verb} agora` : `${verb} ${ago}`;
-}
-
-/** Texto do tooltip de um cometa (sessão aberta); null se a sessão sumiu ou foi encerrada. */
+/**
+ * Texto do tooltip de um cometa (sessão aberta); null se a sessão sumiu ou foi encerrada.
+ * `started` e `lastEvent` são só o tempo ("há 2 min", "agora"): o rótulo ("Começou", "Último evento") é do tooltip.
+ */
 export function sessionTooltip(store: Store, id: string, localNow: number): SessionTooltip | null {
   const s = store.sessions.get(id);
   if (!s || s.endedAt !== null) return null;
@@ -186,14 +244,14 @@ export function sessionTooltip(store: Store, id: string, localNow: number): Sess
   return {
     title: 'Sessão do Claude Code',
     project: s.project ?? 'projeto desconhecido',
-    started: sinceText(s.startedAt, now, 'começou'),
-    lastEvent: sinceText(s.lastEventAt, now, 'último evento'),
+    started: formatAgo(s.startedAt, now),
+    lastEvent: formatAgo(s.lastEventAt, now),
     state: now - s.lastEventAt < store.config.idleAfterMs ? 'ativa' : 'ociosa',
   };
 }
 
 /**
- * Resumo em linguagem natural do topo da barra lateral ("2 agentes trabalhando · 3 sessões abertas",
+ * Resumo em linguagem natural da marca do menu, na dica e no leitor de tela ("2 agentes trabalhando · 3 sessões abertas",
  * "Tudo calmo"). Só dados reais, respeitando o filtro de projeto.
  */
 export function hudSummary(store: Store, localNow: number): string {

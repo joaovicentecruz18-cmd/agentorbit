@@ -1,8 +1,8 @@
-// HUD 3: nomes amigáveis, resumo em linguagem natural, ordem da lista e modelo do feed (puro, sem DOM).
+// HUD 3: nomes amigáveis, resumo em linguagem natural, ordem da lista, modelo do feed e textos do Histórico (puro, sem DOM).
 import { describe, expect, it } from 'vitest';
 import type { AgentView, FeedEvent, ServerMessage, SessionView, Snapshot } from '../src/shared/protocol.ts';
 import { feedMarks, hiddenStarts } from '../src/web/hud/feed-model.ts';
-import { agentSummary, describeEvent, formatClockShort } from '../src/web/hud/format.ts';
+import { agentSummary, describeEvent, feedActor, formatClockShort, historyLabels } from '../src/web/hud/format.ts';
 import { mcpServerLabel, parseMcpTool, pluralize, summaryText, toolLabel } from '../src/web/hud/friendly.ts';
 import { agentRows, hudSummary, isWorking, orderAgentRows } from '../src/web/hud/selectors.ts';
 import { Store } from '../src/web/state/store.ts';
@@ -212,10 +212,10 @@ describe('feed: início e fim da mesma chamada', () => {
   });
 });
 
-describe('feed: ator e hora só quando mudam', () => {
-  it('marca o início de cada sequência do mesmo ator', () => {
+describe('feed: uma linha por ação, hora só quando o minuto muda', () => {
+  it('não há marca de cabeçalho de ator: trocar de ator não muda nada na marcação', () => {
     const list = [ev({ agent: null }), ev({ agent: null }), ev({ agent: 'hud' }), ev({ agent: 'hud' }), ev({ agent: null })];
-    expect(feedMarks(list).map((m) => m.lead)).toEqual([true, false, true, false, true]);
+    for (const m of feedMarks(list)) expect(Object.keys(m)).toEqual(['showTime']);
   });
 
   it('a hora aparece na primeira linha e quando o minuto muda (trocar de ator não repete a hora)', () => {
@@ -228,11 +228,47 @@ describe('feed: ator e hora só quando mudam', () => {
 
   it('lista vazia e uma linha só', () => {
     expect(feedMarks([])).toEqual([]);
-    expect(feedMarks([ev()])).toEqual([{ lead: true, showTime: true }]);
+    expect(feedMarks([ev()])).toEqual([{ showTime: true }]);
+  });
+
+  it('feedActor: subagente com o próprio nome; sem agente, o principal com nome curto e completo', () => {
+    expect(feedActor(ev({ agent: 'sim-coder' }))).toEqual({ name: 'sim-coder', short: 'sim-coder', main: false });
+    expect(feedActor(ev({ agent: null }))).toEqual({ name: 'Agente principal', short: 'Principal', main: true });
   });
 
   it('formatClockShort: HH:MM com zero à esquerda', () => {
     expect(formatClockShort(new Date(2026, 11, 4, 9, 5, 59).getTime())).toBe('09:05');
+  });
+});
+
+describe('historyLabels: linha do Histórico', () => {
+  const task = (extra: Partial<Parameters<typeof historyLabels>[0]> = {}): Parameters<typeof historyLabels>[0] => ({
+    agent: 'sim-coder', project: 'alfa', description: 'Escrever os testes', status: 'completed', durationMs: 15_000, endedAt: NOW - 15_000, lastEventAt: NOW - 15_000, ...extra,
+  });
+
+  it('título é a descrição; embaixo, há Y · levou X · agente · projeto', () => {
+    const l = historyLabels(task(), NOW);
+    expect(l.title).toBe('Escrever os testes');
+    expect(l.sub).toBe('há 15 s · levou 15 s · sim-coder · alfa');
+  });
+
+  it('sem descrição, o título cai para o agente e ele não se repete embaixo', () => {
+    for (const description of [null, '', '   ']) {
+      const l = historyLabels(task({ description }), NOW);
+      expect(l.title).toBe('sim-coder');
+      expect(l.sub).toBe('há 15 s · levou 15 s · alfa');
+    }
+  });
+
+  it('nada é inventado: sem duração não há "levou" e sem projeto diz "projeto desconhecido"', () => {
+    expect(historyLabels(task({ durationMs: null, project: null }), NOW).sub).toBe('há 15 s · sim-coder · projeto desconhecido');
+    expect(historyLabels(task({ endedAt: null, lastEventAt: NOW - 120_000 }), NOW).sub).toContain('há 2 min');
+  });
+
+  it('a situação ("concluída", "erro", "interrompida") fica no texto para leitores de tela', () => {
+    expect(historyLabels(task(), NOW).aria).toBe('Escrever os testes. concluída. há 15 s, levou 15 s, sim-coder, alfa');
+    expect(historyLabels(task({ status: 'error' }), NOW).aria).toContain('. erro. ');
+    expect(historyLabels(task({ status: 'interrupted', description: null }), NOW).aria).toBe('sim-coder. interrompida. há 15 s, levou 15 s, alfa');
   });
 });
 

@@ -1,12 +1,18 @@
-/* HUD 2D: barra lateral, feed, controles e tooltip. Importado por style.css.
+/* HUD 2D: menu lateral (marca, bolinhas e painel), feed, controles e tooltip. Importado por style.css.
    Visual "vidro" azul-marinho e dourado (HUD 3): texto sem serifa, sem caixa-alta nem espaçamento
    de terminal, linhas compactas e transições curtas. Contraste AA sobre o fundo escuro. */
 :root {
   --panel-solid: rgba(9, 16, 32, 0.9);
-  --glass: linear-gradient(180deg, rgba(26, 38, 68, 0.66), rgba(9, 15, 32, 0.8));
-  --glass-line: rgba(160, 185, 230, 0.16);
-  --glass-shadow: 0 14px 40px rgba(0, 0, 10, 0.4), 0 2px 8px rgba(0, 0, 10, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  --glass-blur: blur(14px) saturate(1.25);
+  /* HUD 4.1: todas as superfícies são vidro claro (sem o tom azul-marinho), a pedido do usuário */
+  --glass: rgba(255, 255, 255, 0.035);
+  --glass-line: rgba(255, 255, 255, 0.2);
+  --glass-shadow: 0 8px 28px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --glass-blur: blur(10px);
+  /* Vidro claro do menu (HUD 4.1): sem tom azul, só um leve branco, borda clara e desfoque que mantém a leitura */
+  --clear: rgba(255, 255, 255, 0.035);
+  --clear-hover: rgba(255, 255, 255, 0.09);
+  --clear-line: rgba(255, 255, 255, 0.2);
+  --clear-blur: blur(10px);
   --hover: rgba(160, 185, 230, 0.1);
   --gold-soft: rgba(230, 181, 102, 0.14);
   --muted2: #a9b4cc;
@@ -37,8 +43,9 @@
   color: var(--fg);
 }
 
-/* Superfícies de vidro */
-.hud-sidebar,
+/* Superfícies de vidro (as bolinhas e as etiquetas do menu têm regras próprias, mais abaixo) */
+.sb-brand,
+.sb-panel,
 .hud-feed,
 .hud-tooltip,
 .hud-controls {
@@ -51,9 +58,20 @@
   font-family: var(--ui);
   font-size: 13.5px;
   line-height: 1.4;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); /* leitura sobre a cena, já que o fundo é transparente */
+}
+/* Mensagens do centro ("Aguardando atividade…", "Pausado") no mesmo vidro claro */
+#overlay #empty,
+#overlay #paused {
+  background: var(--glass);
+  border-color: var(--glass-line);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .hud-sidebar,
+  .sb-brand,
+  .sb-panel,
   .hud-feed,
   .hud-tooltip,
   .hud-controls,
@@ -62,7 +80,8 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .hud-sidebar,
+  .sb-brand,
+  .sb-panel,
   .hud-feed,
   .hud-tooltip,
   .hud-controls,
@@ -73,11 +92,16 @@
   }
 }
 
-.hud-sidebar button,
+/* A marca, as bolinhas e o X do painel ficam de fora: têm fonte e cor próprias (e esta regra venceria as delas) */
+.hud-sidebar button:not(.sb-brand, .sb-orb, .sb-panel-close),
 .hud-feed button,
 .hud-sidebar select {
   font: inherit;
   color: inherit;
+}
+.sb-orb,
+.sb-panel-close {
+  font: inherit;
 }
 
 .hud-sidebar :focus-visible,
@@ -85,9 +109,12 @@
   outline: 2px solid var(--gold);
   outline-offset: 1px;
 }
-.sb-toggle:focus-visible,
-.sb-tab:focus-visible,
-.sb-panel:focus-visible,
+.sb-brand:focus-visible,
+.sb-orb:focus-visible {
+  outline-offset: 3px;
+}
+.sb-panel-close:focus-visible,
+.sb-panel-body:focus-visible,
 .feed-body:focus-visible,
 .feed-row:focus-visible,
 .feed-toggle:focus-visible,
@@ -107,55 +134,85 @@
   border: 0;
 }
 
-/* Barras de rolagem finas */
-.sb-panel,
-.feed-body,
-.belt-list {
+/* Barras de rolagem finas (o painel do menu rola numa só barra; o feed tem a sua) */
+.sb-panel-body,
+.feed-body {
   scrollbar-width: thin;
   scrollbar-color: rgba(160, 185, 230, 0.3) transparent;
 }
 
-/* ---------- Barra lateral ---------- */
+/* ---------- Menu lateral: marca, bolinhas e painel ---------- */
+/* O contêiner é transparente e deixa o clique passar para a cena; só a marca, as bolinhas e o painel o recebem.
+   A coluna da esquerda traz a marca e as bolinhas; o painel abre à direita dela, alinhado à primeira bolinha. */
 .hud-sidebar {
   position: absolute;
   top: 12px;
   left: 12px;
-  bottom: 12px;
-  width: 304px;
+  bottom: 70px; /* o painel termina acima da barra de controles */
   max-width: calc(100vw - 24px);
-  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: none;
+  font-family: var(--ui);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--fg);
+}
+.sb-rail {
+  /* só a largura das bolinhas: a marca é mais larga e sobra para a direita, mas o painel abre rente às bolinhas */
+  flex: none;
+  width: 44px;
   display: flex;
   flex-direction: column;
-  border-radius: 16px;
-  pointer-events: auto;
-  overflow: hidden;
-}
-.hud-sidebar.collapsed {
-  bottom: auto;
-  width: 44px;
-  align-items: center;
-  border-radius: 14px;
-}
-.sb-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
-  min-height: 52px;
-  padding-right: 6px;
 }
-.hud-sidebar.collapsed .sb-head {
-  min-height: 42px;
-  padding-right: 0;
-  justify-content: center;
+
+/* Menu transparente (pedido do usuário): marca, bolinhas, nomes e painel sem o fundo azul */
+.sb-brand,
+.sb-panel,
+.sb-orb-label {
+  background: var(--clear);
+  border-color: var(--clear-line);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: var(--clear-blur);
+  -webkit-backdrop-filter: var(--clear-blur);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
 }
+/* Sem desfoque ou com transparência reduzida, o fundo sólido volta (a leitura vem antes da transparência) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sb-brand,
+  .sb-panel,
+  .sb-orb-label {
+    background: var(--panel-solid);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sb-brand,
+  .sb-panel,
+  .sb-orb-label {
+    background: var(--panel-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Marca: o único elemento do menu fechado */
 .sb-brand {
-  min-width: 0;
-  padding: 8px 0 6px 16px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
+  height: 44px;
+  padding: 0 18px 0 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: border-color 0.15s var(--ease);
+}
+.sb-brand:hover,
+.sb-brand[aria-expanded='true'] {
+  border-color: var(--gold-line);
 }
 .sb-mark {
   flex: none;
@@ -171,95 +228,199 @@
   stroke-width: 3.4;
 }
 .sb-name {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
   letter-spacing: 0.005em;
   color: var(--fg);
 }
-.sb-status {
-  display: block;
-  padding: 0 16px 10px;
-  font-size: 13px;
-  line-height: 1.35;
-  color: var(--muted2);
-  font-variant-numeric: tabular-nums;
+
+/* Bolinhas de vidro: descem em cascata ao abrir (--i = posição) e somem juntas ao recolher */
+.sb-orbs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
 }
-.sb-toggle {
+.sb-orb:nth-child(2) {
+  --i: 1;
+}
+.sb-orb:nth-child(3) {
+  --i: 2;
+}
+.sb-orb:nth-child(4) {
+  --i: 3;
+}
+.sb-orb:nth-child(5) {
+  --i: 4;
+}
+.sb-orb {
+  --i: 0;
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--clear-line);
+  border-radius: 50%;
+  background: var(--clear);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: var(--clear-blur);
+  -webkit-backdrop-filter: var(--clear-blur);
+  color: var(--muted2);
+  cursor: pointer;
+  pointer-events: auto;
+  /* recolhido: sobe um pouco, esmaece e sai da tela (visibility tira do teclado depois da saída) */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-12px) scale(0.86);
+  transition: opacity 0.14s var(--ease), transform 0.14s var(--ease), visibility 0s linear 0.14s;
+}
+.sb-orbs.is-open .sb-orb {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.2s var(--ease) calc(var(--i) * 50ms),
+    transform 0.28s var(--ease) calc(var(--i) * 50ms),
+    visibility 0s linear 0s,
+    background-color 0.15s var(--ease),
+    border-color 0.15s var(--ease),
+    color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+.sb-orb-icon {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sb-orb:hover {
+  z-index: 3;
+  background: var(--clear-hover);
+  border-color: rgba(255, 255, 255, 0.36);
+  color: var(--fg);
+}
+/* A bolinha do painel aberto fica dourada */
+.sb-orb[aria-pressed='true'] {
+  background: rgba(230, 181, 102, 0.22);
+  border-color: var(--gold);
+  color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold-line), 0 0 20px rgba(230, 181, 102, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+/* Nome ao lado da bolinha: sempre que não há painel; com painel, só ao passar o mouse ou focar */
+.sb-orb-label {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 5px 12px;
+  border: 1px solid var(--glass-line);
+  border-radius: 999px;
+  background: var(--panel-solid);
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s var(--ease);
+}
+.hud-sidebar:not(.has-panel) .sb-orb-label,
+.sb-orb:hover .sb-orb-label,
+.sb-orb:focus-visible .sb-orb-label {
+  opacity: 1;
+}
+.sb-orb:focus-visible {
+  z-index: 3;
+}
+/* Sem blur (navegador antigo ou transparência reduzida): fundo sólido nas bolinhas; vem depois da regra delas */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sb-orb {
+    background: var(--panel-solid);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sb-orb {
+    background: var(--panel-solid);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Painel ao lado das bolinhas: um só corpo com rolagem, abaixo do cabeçalho fixo */
+.sb-panel {
+  flex: none;
+  width: min(304px, calc(100vw - 80px));
+  max-height: calc(100% - 52px);
+  margin-top: 52px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  pointer-events: auto;
+  animation: panel-in 0.2s var(--ease) both;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+.sb-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 8px 2px 18px;
+}
+.sb-panel-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--fg);
+}
+.sb-panel-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 12px;
+  border-radius: 50%;
   background: transparent;
   color: var(--muted2);
   cursor: pointer;
   transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
-.sb-toggle:hover {
+.sb-panel-close:hover {
   background: var(--hover);
   color: var(--fg);
 }
-.sb-chevron {
-  width: 18px;
-  height: 18px;
+.sb-close-icon {
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
-  stroke-linejoin: round;
 }
-.sb-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-/* Abas: segmento suave, sem caixa-alta */
-.sb-tabs {
-  flex: none;
-  display: flex;
-  gap: 2px;
-  margin: 0 10px 6px;
-  padding: 3px;
-  border-radius: 12px;
-  background: rgba(120, 150, 210, 0.09);
-}
-.sb-tab {
+.sb-panel-body {
   flex: 1 1 auto;
-  min-width: 0;
-  padding: 7px 6px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted2);
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  transition: background-color 0.16s var(--ease), color 0.16s var(--ease), box-shadow 0.16s var(--ease);
-}
-.sb-tab:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
-.sb-tab[aria-selected='true'] {
-  background: var(--gold-soft);
-  color: var(--gold);
-  box-shadow: inset 0 0 0 1px var(--gold-line);
-}
-.sb-panel {
-  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 10px 12px;
+  padding: 4px 10px 14px;
 }
 .hud-panel-inner {
   display: flex;
@@ -276,8 +437,14 @@
   color: var(--muted2);
   line-height: 1.5;
 }
+.hud-count {
+  margin: 2px 8px 4px;
+  color: var(--muted2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
 
-/* Seções recolhíveis (skills e agentes disponíveis) */
+/* Seção recolhível dos agentes disponíveis (nunca usados) */
 .belt-section {
   margin-top: 10px;
   padding-top: 8px;
@@ -313,10 +480,7 @@
 .belt-toggle[aria-expanded='false'] .chev {
   transform: rotate(-90deg);
 }
-.belt-list {
-  max-height: 50vh;
-  overflow-y: auto;
-}
+/* As listas têm a altura natural: quem rola é só o corpo do painel (.sb-panel-body) */
 .skill-tag {
   margin-left: auto;
   padding: 0 8px;
@@ -385,10 +549,10 @@ button.hud-row:hover {
   color: var(--gold);
 }
 .sub-err,
-.row-sub.err,
-.row-tag.err {
+.row-sub.err {
   color: var(--err);
 }
+/* Etiquetas só quando informam algo: erro e interrompida (vermelho), ociosa e encerrada (neutro) */
 .row-tag {
   flex: none;
   padding: 1px 9px;
@@ -397,13 +561,15 @@ button.hud-row:hover {
   color: var(--muted2);
   font-size: 11.5px;
 }
-.row-tag.tag-ativa,
-.row-tag.tag-completed {
-  background: rgba(74, 222, 128, 0.1);
-  color: var(--s-active);
-}
-.row-tag.tag-error {
+.row-tag.err {
   background: rgba(248, 113, 113, 0.12);
+  color: var(--err);
+}
+/* Histórico: a segunda linha é uma só, com reticências (o texto completo fica na dica) */
+.row-sub.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Agentes: ociosos esmaecidos, atalho só ao passar o mouse ou focar */
@@ -509,6 +675,57 @@ kbd {
 .hud-details dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Descrição de agente e de skill: a linha clicável abre este bloco logo abaixo dela (um aberto por vez).
+   Texto normal, sem corte (a descrição tem no máximo 400 caracteres, umas 2 a 6 linhas); o aviso de vazio é mais fraco. */
+.hud-item {
+  display: flex;
+  flex-direction: column;
+}
+button.hud-row.is-open {
+  background: var(--hover);
+}
+.agent-row.is-idle.is-open .row-title {
+  color: var(--fg);
+}
+.desc-block {
+  display: grid;
+  grid-template-rows: 1fr;
+  margin: 2px 0 6px 10px;
+  border-left: 2px solid var(--gold-line);
+}
+/* Abre com a altura crescendo e um fundo suave; só o bloco recém-aberto anima, as atualizações da lista não o piscam */
+.desc-block.is-opening {
+  animation: desc-open 0.18s var(--ease) both;
+}
+@keyframes desc-open {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+.desc-body {
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 10px 6px 12px;
+}
+.desc-text {
+  margin: 0;
+  color: var(--fg);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.desc-text.is-empty {
+  color: var(--faint);
+}
+.desc-text code {
+  font: 11.5px var(--mono);
 }
 
 /* Ajustes */
@@ -682,24 +899,27 @@ kbd {
     transform: translateY(-5px);
   }
 }
-/* o ator aparece só na primeira linha de cada sequência */
+/* Uma linha por ação: o ator fica discreto no fim da própria linha (ponto dourado = subagente,
+   anel = agente principal), sem linha de cabeçalho */
 .f-actor {
-  display: none;
+  flex: 0 1 auto;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 8px 2px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--gold);
+  gap: 5px;
+  min-width: 0;
+  max-width: 96px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--gold-dim);
+}
+.f-took + .f-actor {
+  margin-left: 0;
+}
+.f-actor-name {
+  min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
-}
-.feed-item.lead .f-actor {
-  display: flex;
-}
-.feed-item.lead:first-child .f-actor {
-  padding-top: 2px;
+  white-space: nowrap;
 }
 .f-actor::before {
   content: '';
@@ -710,19 +930,19 @@ kbd {
   background: var(--gold);
 }
 .f-actor.main {
-  color: var(--muted2);
+  color: var(--faint);
 }
 .f-actor.main::before {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--muted2);
+  box-shadow: inset 0 0 0 1.5px var(--faint);
 }
 .feed-row {
   display: flex;
   align-items: center;
   gap: 7px;
   width: 100%;
-  min-height: 26px;
-  padding: 3px 8px;
+  min-height: 24px;
+  padding: 2px 8px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -894,15 +1114,19 @@ button.feed-row:hover {
   font-weight: 650;
   color: var(--gold);
 }
-.tt-line {
-  display: flex;
-  gap: 10px;
+/* Grade de duas colunas: rótulos alinhados numa coluna, valores ao lado, na mesma fonte */
+.tt-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
 }
 .tt-k {
-  flex: none;
+  margin: 0;
   color: var(--muted2);
 }
 .tt-v {
+  margin: 0;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
@@ -915,27 +1139,38 @@ button.feed-row:hover {
   font-size: 12px;
   max-width: 250px;
 }
+/* Linha "Função" (descrição cortada em ~120 caracteres): ocupa a largura toda, no máximo 3 linhas */
+.hud-tooltip .tt-func {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
 
-/* 900–1200px: feed mais estreito para caber ao lado da barra lateral */
+/* 900–1200px: feed e painel mais estreitos para caberem lado a lado */
 @media (max-width: 1199px) {
   .hud-feed {
     width: 280px;
   }
-  .hud-sidebar {
-    width: 284px;
+  .sb-panel {
+    width: min(284px, calc(100vw - 80px));
   }
 }
 
-/* < 900px: um painel por vez; painéis ficam abaixo do banner SIMULAÇÃO */
+/* < 900px: um painel por vez (menu ou feed); tudo fica abaixo do banner SIMULAÇÃO */
 @media (max-width: 899px) {
   .hud-sidebar {
     top: 44px;
     bottom: 64px;
     left: 8px;
-    width: min(300px, calc(100vw - 16px));
   }
-  .hud-sidebar.collapsed {
-    width: 44px;
+  .sb-panel {
+    width: min(300px, calc(100vw - 72px));
   }
   .hud-feed {
     right: 8px;
@@ -956,24 +1191,43 @@ button.feed-row:hover {
 
 /* Contraste forçado (Windows): bordas e seleção visíveis sem depender de cor de fundo */
 @media (forced-colors: active) {
-  .hud-sidebar,
+  .sb-brand,
+  .sb-panel,
+  .sb-orb,
+  .sb-orb-label,
   .hud-feed,
   .hud-tooltip,
   .hud-controls {
     border-color: CanvasText;
   }
-  .sb-tab[aria-selected='true'] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+  .sb-brand,
+  .sb-panel,
+  .sb-orb,
+  .sb-orb-label {
+    background: Canvas;
+  }
+  .sb-brand[aria-expanded='true'] {
+    border-color: Highlight;
+  }
+  .sb-orb[aria-pressed='true'] {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
   }
   .status-dot {
     forced-color-adjust: none;
   }
+  .desc-block {
+    border-left-color: CanvasText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sb-toggle,
-  .sb-tab,
+  .sb-brand,
+  .sb-orb,
+  .sb-orbs.is-open .sb-orb,
+  .sb-orb-label,
+  .sb-panel-close,
   .belt-toggle,
   .belt-toggle .chev,
   .hud-row,
@@ -988,6 +1242,8 @@ button.feed-row:hover {
     transition: none;
   }
   .status-dot::after,
+  .sb-panel,
+  .desc-block.is-opening,
   .feed-item.fresh {
     animation: none !important;
   }

@@ -99,7 +99,7 @@ export type SummaryCounts = {
   open: number;
 };
 
-/** Resumo do topo da barra lateral: "2 agentes trabalhando · 3 sessões abertas" ou "Tudo calmo". */
+/** Resumo da marca do menu (dica e leitor de tela): "2 agentes trabalhando · 3 sessões abertas" ou "Tudo calmo". */
 export function summaryText(c: SummaryCounts): string {
   const open = c.open > 0 ? pluralize(c.open, 'sessão aberta', 'sessões abertas') : '';
   let head: string;

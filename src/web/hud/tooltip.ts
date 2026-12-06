@@ -3,7 +3,7 @@ import type { HoverTarget } from '../scene/types.ts';
 import type { Store } from '../state/store.ts';
 import { h } from './dom.ts';
 import { currentAction, formatDuration, modelLabel, STATUS_LABEL, TASK_STATUS_LABEL } from './format.ts';
-import { beltTooltip, openSessions, sessionTooltip, skillTooltip } from './selectors.ts';
+import { agentDescriptionView, beltTooltip, openSessions, sessionTooltip, skillDescriptionView, skillTooltip, tooltipDescription } from './selectors.ts';
 
 export type Tooltip = {
   el: HTMLElement;
@@ -22,7 +22,13 @@ export function createTooltip(store: Store): Tooltip {
   let y = 0;
   let timer: number | null = null;
 
-  const line = (label: string, value: string): HTMLElement => h('div', { cls: 'tt-line' }, h('span', { cls: 'tt-k', text: label }), h('span', { cls: 'tt-v', text: value }));
+  /** Grade de duas colunas: rótulos alinhados à esquerda, valores logo ao lado, na mesma fonte. */
+  const grid = (...lines: ReadonlyArray<readonly [label: string, value: string]>): HTMLElement =>
+    h('dl', { cls: 'tt-grid' }, ...lines.flatMap(([label, value]) => [h('dt', { cls: 'tt-k', text: label }), h('dd', { cls: 'tt-v', text: value })]));
+  const title = (text: string): HTMLElement => h('div', { cls: 'tt-title', text });
+  /** Linha "Função" (descrição cortada em ~120 caracteres, o texto inteiro fica no painel); some quando não há descrição. */
+  const func = (text: string | null): HTMLElement | null => (text === null ? null : h('div', { cls: 'tt-func' }, h('span', { cls: 'tt-k', text: 'Função' }), ' ', h('span', { text })));
+  const out = (...parts: Array<HTMLElement | null>): HTMLElement[] => parts.filter((p): p is HTMLElement => p !== null);
 
   function content(): HTMLElement[] | null {
     if (!target) return null;
@@ -30,23 +36,26 @@ export function createTooltip(store: Store): Tooltip {
     if (target.kind === 'planet') {
       const a = store.agents.get(target.agent);
       if (!a) return null;
-      return [
-        h('div', { cls: 'tt-title', text: a.name }),
-        line('Modelo', modelLabel(a.model)),
-        line('Status', STATUS_LABEL[store.agentStatus(a.name, now)]),
-        line('Em execução', `${a.running} · total ${a.totalTasks}`),
-        line('Erros', String(a.totalErrors)),
-      ];
+      return out(
+        title(a.name),
+        grid(
+          ['Modelo', modelLabel(a.model)],
+          ['Situação', STATUS_LABEL[store.agentStatus(a.name, now)]],
+          ['Tarefas', `${a.running} em execução · ${a.totalTasks} no total`],
+          ['Erros', String(a.totalErrors)],
+        ),
+        func(tooltipDescription(agentDescriptionView(store, a.name))),
+      );
     }
     if (target.kind === 'belt') {
       const b = beltTooltip(store, target.agent);
       if (!b) return null;
-      return [
-        h('div', { cls: 'tt-title', text: b.title }),
-        line('Modelo', modelLabel(b.model)),
-        line('Status', b.status),
+      return out(
+        title(b.title),
+        grid(['Modelo', modelLabel(b.model)], ['Situação', b.status]),
+        func(tooltipDescription(agentDescriptionView(store, target.agent))),
         h('div', { cls: 'tt-note', text: b.note }),
-      ];
+      );
     }
     if (target.kind === 'moon') {
       const t = store.tasks.get(target.taskId);
@@ -54,43 +63,34 @@ export function createTooltip(store: Store): Tooltip {
       const agentModel = store.agents.get(t.agent)?.model ?? null;
       const dur = t.status === 'running' ? now + store.clockOffset - t.startedAt : t.durationMs;
       return [
-        h('div', { cls: 'tt-title', text: t.agent }),
-        line('Modelo', modelLabel(t.model ?? agentModel)),
-        line('Projeto', t.project ?? 'desconhecido'),
-        line('Descrição', t.description ?? 'sem descrição'),
-        line('Situação', t.status === 'running' ? currentAction(t) : TASK_STATUS_LABEL[t.status]),
-        line('Duração', formatDuration(dur)),
+        title(`Tarefa de ${t.agent}`),
+        grid(
+          ['Modelo', modelLabel(t.model ?? agentModel)],
+          ['Projeto', t.project ?? 'desconhecido'],
+          ['Descrição', t.description ?? 'sem descrição'],
+          ['Situação', t.status === 'running' ? currentAction(t) : TASK_STATUS_LABEL[t.status]],
+          ['Duração', formatDuration(dur)],
+        ),
       ];
     }
     if (target.kind === 'skill') {
       const t = skillTooltip(store, target.name, now);
       if (!t) return null;
-      const out: HTMLElement[] = [
-        h('div', { cls: 'tt-title', text: t.title }),
+      const skill = store.skills.get(target.name);
+      return out(
+        title(t.title),
         h('div', { cls: 'tt-note', text: t.origin }),
-        line('Usos', t.uses),
-        line('Erros', t.errors),
-        line('Último uso', t.lastUse),
-      ];
-      if (t.running) out.push(h('div', { cls: 'tt-note tt-live', text: 'rodando agora' }));
-      return out;
+        grid(['Usos', t.uses], ['Erros', t.errors], ['Último uso', t.lastUse]),
+        skill ? func(tooltipDescription(skillDescriptionView(skill))) : null,
+        t.running ? h('div', { cls: 'tt-note tt-live', text: 'rodando agora' }) : null,
+      );
     }
     if (target.kind === 'session') {
       const t = sessionTooltip(store, target.sessionId, now);
       if (!t) return null;
-      return [
-        h('div', { cls: 'tt-title', text: t.title }),
-        line('Projeto', t.project),
-        h('div', { cls: 'tt-note', text: t.started }),
-        h('div', { cls: 'tt-note', text: t.lastEvent }),
-        line('Situação', t.state),
-      ];
+      return [title(t.title), grid(['Projeto', t.project], ['Começou', t.started], ['Último evento', t.lastEvent], ['Situação', t.state])];
     }
-    return [
-      h('div', { cls: 'tt-title', text: 'Agente principal' }),
-      line('Sessões ativas', String(openSessions(store, now))),
-      line('Eventos/min', store.eventsPerMin.toFixed(0)),
-    ];
+    return [title('Agente principal'), grid(['Sessões ativas', String(openSessions(store, now))], ['Eventos por minuto', store.eventsPerMin.toFixed(0)])];
   }
 
   function refresh(): void {

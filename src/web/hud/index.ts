@@ -1,4 +1,4 @@
-// HUD 2D do AgentOrbit: barra lateral, feed de atividades e tooltip. DOM puro.
+// HUD 2D do AgentOrbit: menu lateral (marca, bolinhas e painel), feed de atividades, controles e tooltip. DOM puro.
 import { createControls } from './controls.ts';
 import { createFeed } from './feed.ts';
 import type { Prefs } from './prefs.ts';
@@ -18,7 +18,7 @@ export function createHud(opts: HudOptions): Hud {
     opts.onPrefsChange({ ...prefs });
   };
 
-  // < 900px: só um painel aberto por vez (recolhimento visual, sem alterar as preferências salvas)
+  // < 900px: o painel do menu e o feed não ficam abertos juntos (recolhimento visual, sem alterar as preferências salvas)
   const narrow = matchMedia('(max-width: 899px)');
   const sidebar = createSidebar(
     opts,
@@ -30,10 +30,10 @@ export function createHud(opts: HudOptions): Hud {
   );
   const feed = createFeed(opts, (feedOpen) => {
     setPrefs({ feedOpen });
-    if (narrow.matches) sidebar.setForced(feedOpen ? false : null);
+    if (narrow.matches) sidebar.setSuppressed(feedOpen);
   });
   const onNarrowChange = (): void => {
-    sidebar.setForced(null);
+    sidebar.setSuppressed(false);
     feed.setOpen(prefs.feedOpen);
   };
   narrow.addEventListener('change', onNarrowChange);

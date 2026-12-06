@@ -246,10 +246,19 @@ describe('prefs', () => {
   it('valida campo a campo e cai no padrão com lixo', () => {
     expect(parsePrefs(null)).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('x')).toEqual(DEFAULT_PREFS);
-    expect(parsePrefs({ quality: 'ultra', labels: 'sim', tab: 'outra', project: '' })).toEqual(DEFAULT_PREFS);
-    expect(parsePrefs({ quality: 'baixa', labels: false, tab: 'ajustes', project: 'alfa', sidebarOpen: false, feedOpen: false })).toEqual({
-      quality: 'baixa', labels: false, tab: 'ajustes', project: 'alfa', sidebarOpen: false, feedOpen: false,
+    expect(parsePrefs({ quality: 'ultra', labels: 'sim', panel: 'outro', navOpen: 'sim', project: '' })).toEqual(DEFAULT_PREFS);
+    expect(parsePrefs({ quality: 'baixa', labels: false, panel: 'skills', project: 'alfa', navOpen: true, feedOpen: false })).toEqual({
+      quality: 'baixa', labels: false, panel: 'skills', project: 'alfa', navOpen: true, feedOpen: false,
     });
+  });
+
+  it('o menu começa fechado; preferências da barra lateral antiga não abrem nada', () => {
+    expect(DEFAULT_PREFS).toMatchObject({ navOpen: false, panel: null });
+    // quem salvou com a barra antiga (sidebarOpen e tab) mantém qualidade, nomes e projeto, mas o menu abre fechado
+    expect(parsePrefs({ quality: 'media', sidebarOpen: true, tab: 'ajustes', project: 'alfa' })).toEqual({ ...DEFAULT_PREFS, quality: 'media', project: 'alfa' });
+    // painel sem menu aberto não existe
+    expect(parsePrefs({ navOpen: false, panel: 'agentes' }).panel).toBeNull();
+    expect(parsePrefs({ navOpen: true, panel: 'agentes' })).toMatchObject({ navOpen: true, panel: 'agentes' });
   });
 
   it('salva e carrega; JSON corrompido ou storage quebrado não lançam', () => {
@@ -270,7 +279,9 @@ describe('sessionTooltip e headerStatus', () => {
   it('sessão ativa, ociosa e sumida', () => {
     const st = storeWith({ sessions: [session('A', { lastEventAt: NOW - 5000 }), session('B', { lastEventAt: NOW - 120_000 })] });
     const a = sessionTooltip(st, 'A', NOW);
-    expect(a).toMatchObject({ title: 'Sessão do Claude Code', project: 'alfa', state: 'ativa', started: 'começou há 1 min', lastEvent: 'último evento há 5 s' });
+    // só o tempo: os rótulos "Começou" e "Último evento" são do tooltip (grade de duas colunas)
+    expect(a).toMatchObject({ title: 'Sessão do Claude Code', project: 'alfa', state: 'ativa', started: 'há 1 min', lastEvent: 'há 5 s' });
+    expect(sessionTooltip(storeWith({ sessions: [session('N', { lastEventAt: NOW - 1000 })] }), 'N', NOW)?.lastEvent).toBe('agora');
     expect(sessionTooltip(st, 'B', NOW)?.state).toBe('ociosa');
     expect(sessionTooltip(st, 'X', NOW)).toBeNull();
     const enc = storeWith({ sessions: [session('E', { endedAt: NOW - 1000 })] });

@@ -70,6 +70,22 @@ export type FeedIcon = 'check' | 'cross' | 'minus' | 'spark' | 'ring';
 
 /** Quem age quando o evento não vem de um subagente (buraco negro). */
 export const MAIN_ACTOR = 'Agente principal';
+/** Nome curto do agente principal na linha compacta do feed. */
+export const MAIN_ACTOR_SHORT = 'Principal';
+
+export type FeedActor = {
+  /** Nome completo (dica e leitores de tela). */
+  name: string;
+  /** Nome curto exibido na linha. */
+  short: string;
+  /** Agente principal (buraco negro), não um subagente. */
+  main: boolean;
+};
+
+/** Quem fez a ação de uma linha do feed (a linha mostra o nome curto, sem cabeçalho de ator). */
+export function feedActor(ev: Pick<FeedEvent, 'agent'>): FeedActor {
+  return ev.agent ? { name: ev.agent, short: ev.agent, main: false } : { name: MAIN_ACTOR, short: MAIN_ACTOR_SHORT, main: true };
+}
 
 export type FeedLine = {
   /** Quem: nome do subagente ou "Agente principal" (buraco negro). */
@@ -133,6 +149,26 @@ export function agentSummary(a: { name: string; status: AgentStatus; model: Agen
   const parts = [STATUS_LABEL[a.status], a.model ? modelLabel(a.model) : 'modelo desconhecido', `${a.running} em execução`, `${pluralize(a.totalTasks, 'tarefa', 'tarefas')} no total`];
   if (a.totalErrors > 0) parts.push(pluralize(a.totalErrors, 'erro', 'erros'));
   return `${a.name}: ${parts.join(' · ')}`;
+}
+
+export type HistoryLabels = {
+  /** Título da linha: a descrição da tarefa ou, sem ela, o nome do agente. */
+  title: string;
+  /** Segunda linha: "agente · projeto · levou 15 s · há 15 s" (sem repetir o agente quando ele já é o título). */
+  sub: string;
+  /** Frase completa para leitores de tela, com a situação (o texto "concluída" não aparece na tela). */
+  aria: string;
+};
+
+/** Textos de uma linha do Histórico. Só usa campos da tarefa; sem duração, não inventa "levou". */
+export function historyLabels(t: Pick<TaskView, 'agent' | 'project' | 'description' | 'status' | 'durationMs' | 'endedAt' | 'lastEventAt'>, srvNow: number): HistoryLabels {
+  const desc = t.description?.trim() ?? '';
+  const title = desc || t.agent;
+  const dur = t.durationMs !== null && Number.isFinite(t.durationMs) && t.durationMs >= 0 ? `levou ${formatDuration(t.durationMs)}` : null;
+  // tempo primeiro: com reticências, o que some é o fim (projeto), não o "há 1 min"
+  const when = [formatAgo(t.endedAt ?? t.lastEventAt, srvNow), dur].filter(Boolean) as string[];
+  const parts = [...when, ...(desc ? [t.agent] : []), t.project ?? 'projeto desconhecido'];
+  return { title, sub: parts.join(' · '), aria: `${title}. ${TASK_STATUS_LABEL[t.status]}. ${parts.join(', ')}` };
 }
 
 /** Ação atual de uma tarefa para o tooltip: "Leitura · src/app.ts". */
